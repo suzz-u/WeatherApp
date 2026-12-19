@@ -2035,7 +2035,7 @@ private fun RadarOverlay(
 }
 
 private const val RADAR_MIN_ZOOM = 5
-private const val RADAR_MAX_ZOOM = 9
+private const val RADAR_MAX_ZOOM = 12
 
 // RainViewer's radar tiles stop at zoom 7.
 private const val RADAR_TILE_MAX_ZOOM = 7
@@ -2101,22 +2101,27 @@ private fun RadarView(
     val frameTime = frame.time?.let {
         Instant.ofEpochSecond(it).atZone(zone).format(TIME_FORMATTER)
     }
-    // OpenStreetMap's own tiles are drawn for daylight, so the night screen
-    // takes the colour out of them and keeps only a dim grey map.
-    val mapFilter = if (palette.isDark) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
+    // The map is washed out so the rain reads on top of it: pale grey by day,
+    // dim grey at night. OpenStreetMap's own tiles are drawn for daylight.
+    val mapFilter = ColorFilter.colorMatrix(
+        ColorMatrix(
+            if (palette.isDark) {
                 floatArrayOf(
                     0.28f, 0.28f, 0.28f, 0f, 0f,
                     0.28f, 0.28f, 0.28f, 0f, 0f,
                     0.28f, 0.28f, 0.28f, 0f, 0f,
                     0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
-    } else {
-        null
-    }
+                )
+            } else {
+                floatArrayOf(
+                    0.42f, 0.34f, 0.03f, 0f, 48f,
+                    0.10f, 0.66f, 0.03f, 0f, 48f,
+                    0.10f, 0.34f, 0.35f, 0f, 48f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            },
+        ),
+    )
     val span = "${relativeTime(frames.first().time, nowSeconds)}〜" +
         relativeTime(frames.last().time, nowSeconds)
 
@@ -2151,10 +2156,12 @@ private fun RadarView(
                     }
                 }
                 val radarTileSize = tileSize * tileScale
+                // 512 pixel tiles keep the rain sharper once it is drawn larger.
+                val radarPixels = if (tileScale > 1) 512 else 256
                 for (row in firstY until lastY) {
                     for (column in firstX until lastX) {
                         AsyncImage(
-                            model = "$host$path/256/$radarZoom/$column/$row/2/1_1.png",
+                            model = "$host$path/$radarPixels/$radarZoom/$column/$row/2/1_1.png",
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             onSuccess = { loaded = (loaded + 1).coerceAtMost(tileCount) },
@@ -2180,22 +2187,8 @@ private fun RadarView(
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        drawCircle(
-                            color = palette.background,
-                            radius = 5.dp.toPx(),
-                            center = center,
-                        )
-                        drawCircle(
-                            color = palette.accent,
-                            radius = 3.dp.toPx(),
-                            center = center,
-                        )
-                        drawCircle(
-                            color = palette.accent.copy(alpha = 0.6f),
-                            radius = 12.dp.toPx(),
-                            center = center,
-                            style = Stroke(width = 1.5.dp.toPx()),
-                        )
+                        drawCircle(color = palette.background, radius = 5.dp.toPx(), center = center)
+                        drawCircle(color = palette.accent, radius = 3.dp.toPx(), center = center)
                     }
                 }
             }
@@ -2207,10 +2200,12 @@ private fun RadarView(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 RadarZoomButton(plus = true, description = "拡大", enabled = zoom < RADAR_MAX_ZOOM, palette = palette) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     zoom += 1
                 }
                 Spacer(Modifier.height(8.dp))
                 RadarZoomButton(plus = false, description = "縮小", enabled = zoom > RADAR_MIN_ZOOM, palette = palette) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     zoom -= 1
                 }
             }
@@ -2229,17 +2224,17 @@ private fun RadarView(
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
-            Text(
-                text = "© OpenStreetMap contributors",
-                fontSize = 10.sp,
-                color = palette.muted,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-                    .background(palette.background.copy(alpha = 0.82f), CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
         }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "© OpenStreetMap contributors",
+            fontSize = 10.sp,
+            color = palette.muted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding),
+        )
 
         Spacer(Modifier.height(12.dp))
         Row(
@@ -2343,14 +2338,16 @@ private fun RadarScrubber(
         modifier = modifier
             .height(36.dp)
             .pointerInput(count) {
-                detectTapGestures { offset -> onSelect(scrubFrame(offset.x, size.width, count)) }
+                detectTapGestures { offset ->
+                    onSelect(scrubFrame(offset.x, size.width, count, 8.dp.toPx()))
+                }
             }
             .pointerInput(count) {
                 detectHorizontalDragGestures(onDragStart = { offset ->
-                    onSelect(scrubFrame(offset.x, size.width, count))
+                    onSelect(scrubFrame(offset.x, size.width, count, 8.dp.toPx()))
                 }) { change, _ ->
                     change.consume()
-                    onSelect(scrubFrame(change.position.x, size.width, count))
+                    onSelect(scrubFrame(change.position.x, size.width, count, 8.dp.toPx()))
                 }
             },
     ) {
@@ -2384,9 +2381,13 @@ private fun RadarScrubber(
     }
 }
 
-private fun scrubFrame(x: Float, width: Int, count: Int): Int {
+// The knob sits inset from either end of the track, so a touch is read against
+// the same stretch: the knob then follows the finger instead of running ahead.
+private fun scrubFrame(x: Float, width: Int, count: Int, inset: Float): Int {
     if (width <= 0 || count <= 1) return 0
-    return ((x / width) * count).toInt().coerceIn(0, count - 1)
+    val track = (width - inset * 2).coerceAtLeast(1f)
+    val step = track / (count - 1)
+    return ((x - inset) / step).roundToInt().coerceIn(0, count - 1)
 }
 
 @Composable
