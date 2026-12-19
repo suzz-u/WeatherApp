@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -193,10 +194,17 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
     BackHandler(enabled = radarOpen) { radarOpen = false }
 
     val current = uiState.weather?.current
-    val palette = weatherPalette(
-        kind = weatherKind(current?.weatherCode ?: 0),
-        isDay = current?.isDay != 0,
-    )
+    val lastTheme = remember { weatherViewModel.lastTheme() }
+    val palette = when {
+        current != null -> weatherPalette(
+            kind = weatherKind(current.weatherCode),
+            isDay = current.isDay != 0,
+        )
+        // After an update the weather has not arrived yet: open in the theme
+        // the app was last in, or the phone's own dark screen if there is none.
+        lastTheme != null -> weatherPalette(kind = lastTheme.first, isDay = lastTheme.second)
+        else -> weatherPalette(kind = weatherKind(0), isDay = !isSystemInDarkTheme())
+    }
     val background by animateColorAsState(
         targetValue = palette.background,
         animationSpec = tween(durationMillis = THEME_FADE_MS, easing = EaseOut),

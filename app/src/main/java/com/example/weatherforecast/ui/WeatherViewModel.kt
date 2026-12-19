@@ -14,6 +14,7 @@ import com.example.weatherforecast.data.RadarResponse
 import com.example.weatherforecast.data.WeatherApi
 import com.example.weatherforecast.data.WeatherApiProvider
 import com.example.weatherforecast.data.WeatherResponse
+import com.example.weatherforecast.util.WeatherKind
 import com.example.weatherforecast.util.weatherDescription
 import com.example.weatherforecast.util.weatherKind
 import com.google.gson.Gson
@@ -131,6 +132,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun lastTheme(): Pair<WeatherKind, Boolean>? {
+        val kind = preferences.getString("theme_kind", null)
+            ?.let { runCatching { WeatherKind.valueOf(it) }.getOrNull() }
+            ?: return null
+        return kind to preferences.getBoolean("theme_is_day", true)
+    }
+
     private fun saveWidget(city: CityResult, weather: WeatherResponse) {
         val current = weather.current
         val snapshot = WidgetSnapshot(
@@ -140,7 +148,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             kind = weatherKind(current.weatherCode).name,
             isDay = current.isDay == 1,
         )
-        preferences.edit().putString("widget", gson.toJson(snapshot)).apply()
+        preferences.edit()
+            .putString("widget", gson.toJson(snapshot))
+            // The theme is kept too, so a fresh start does not flash the light
+            // one while the weather is still on its way.
+            .putString("theme_kind", snapshot.kind)
+            .putBoolean("theme_is_day", snapshot.isDay)
+            .apply()
         WeatherWidgetProvider.updateAll(getApplication())
     }
 
