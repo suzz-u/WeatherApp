@@ -32,7 +32,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${{ steps.version.outputs.version }}
-          if [ -n "$version" ] && gh release view "v$version" >/dev/null 2>&1; then
+          asset="Weather_Forecast_$version.apk"
+          if [ -n "$version" ] \
+            && gh release view "v$version" >/dev/null 2>&1 \
+            && gh release view "v$version" --json assets --jq '.assets[].name' | grep -qx "$asset"; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -61,12 +64,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${{ steps.version.outputs.version }}
-          cp app/build/outputs/apk/debug/app-debug.apk "weather-forecast-$version.apk"
+          asset="Weather_Forecast_$version.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$asset"
           # The changes of this version, taken from the changelog.
           awk -v header="## v$version" '$0 == header { found = 1; next } /^## v/ { found = 0 } found' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then
             echo "天気予報 v$version" > notes.md
           fi
-          gh release create "v$version" "weather-forecast-$version.apk" \
-            --title "天気予報 v$version" \
-            --notes-file notes.md
+          if gh release view "v$version" >/dev/null 2>&1; then
+            gh release upload "v$version" "$asset" --clobber
+            for old in $(gh release view "v$version" --json assets --jq '.assets[].name'); do
+              if [ "$old" != "$asset" ]; then
+                gh release delete-asset "v$version" "$old" -y
+              fi
+            done
+          else
+            gh release create "v$version" "$asset" \
+              --title "天気予報 v$version" \
+              --notes-file notes.md
+          fi

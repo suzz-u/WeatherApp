@@ -80,7 +80,7 @@ object AppUpdater {
             ?: return UpdateCheck.Failed("APK の場所が分かりませんでした")
         // The release tag is the version, v1.0, and the asset name backs it up.
         val version = release["tag_name"]?.asString?.removePrefix("v")?.takeIf { it.isNotBlank() }
-            ?: name.removePrefix("weather-forecast-").removeSuffix(".apk").takeIf { it.isNotBlank() }
+            ?: name.removePrefix("Weather_Forecast_").removeSuffix(".apk").takeIf { it.isNotBlank() }
             ?: return UpdateCheck.Failed("版が分かりませんでした")
         return if (newer(version, BuildConfig.VERSION_NAME)) {
             UpdateCheck.Available(version = version, url = url)
@@ -118,7 +118,7 @@ object AppUpdater {
                 val body = response.body ?: error("応答がありません")
                 val total = body.contentLength()
                 val directory = File(context.filesDir, "update").apply { mkdirs() }
-                val file = File(directory, "weather-forecast.apk")
+                val file = File(directory, "Weather_Forecast.apk")
                 body.byteStream().use { input ->
                     file.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)

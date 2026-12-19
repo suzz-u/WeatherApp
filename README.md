@@ -41,7 +41,7 @@
 
 ## インストール
 
-Android 8.0 以上。配布している `weather-forecast-<version>.apk` を開くとインストールできます。
+Android 8.0 以上。配布している `Weather_Forecast_<version>.apk` を開くとインストールできます。
 インストールしたあとは、アプリのいちばん下にある「アプリを更新」から新しい版に入れ替えられます。
 
 ## 天気のデータ
