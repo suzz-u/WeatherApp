@@ -132,6 +132,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshWidget() {
+        val state = _uiState.value
+        val city = state.city ?: return
+        val weather = state.weather ?: return
+        saveWidget(city, weather)
+    }
+
     fun lastTheme(): Pair<WeatherKind, Boolean>? {
         val kind = preferences.getString("theme_kind", null)
             ?.let { runCatching { WeatherKind.valueOf(it) }.getOrNull() }

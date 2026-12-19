@@ -107,8 +107,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -175,9 +177,9 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
     val favorites by weatherViewModel.favorites.collectAsState()
     val focusManager = LocalFocusManager.current
 
-    var query by remember { mutableStateOf("") }
-    var searchOpen by remember { mutableStateOf(false) }
-    var radarOpen by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var radarOpen by rememberSaveable { mutableStateOf(false) }
 
     fun closeSearch() {
         searchOpen = false
@@ -196,6 +198,11 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
 
     BackHandler(enabled = searchOpen) { closeSearch() }
     BackHandler(enabled = radarOpen) { radarOpen = false }
+
+    // The widget keeps the unit too, so it reads the same as the app.
+    LaunchedEffect(Units.fahrenheit) {
+        weatherViewModel.refreshWidget()
+    }
 
     val current = uiState.weather?.current
     val lastTheme = remember { weatherViewModel.lastTheme() }
@@ -1307,8 +1314,11 @@ private fun TemperatureChart(weather: WeatherResponse, palette: WeatherPalette) 
     val start = hourly.time.indexOfFirst {
         it.startsWith(weather.current.time.take(13))
     }.coerceAtLeast(0)
-    val values = (start until minOf(start + 24, hourly.time.size))
-        .mapNotNull { hourly.temperatures.getOrNull(it) }
+    // The hours are kept beside their temperatures, so the rain bars stay under
+    // the hour they belong to even when one temperature is missing.
+    val hours = (start until minOf(start + 24, hourly.time.size))
+        .filter { hourly.temperatures.getOrNull(it) != null }
+    val values = hours.mapNotNull { hourly.temperatures.getOrNull(it) }
 
     if (values.size < 2) return
 
@@ -1381,7 +1391,7 @@ private fun TemperatureChart(weather: WeatherResponse, palette: WeatherPalette) 
             )
 
             values.indices.forEach { index ->
-                val probability = hourly.precipitationProbability.getOrNull(start + index) ?: 0
+                val probability = hourly.precipitationProbability.getOrNull(hours[index]) ?: 0
                 if (probability > 0) {
                     val barHeight = size.height * 0.16f * (probability / 100f)
                     drawRect(
@@ -2349,6 +2359,13 @@ private fun RadarScrubber(
                     change.consume()
                     onSelect(scrubFrame(change.position.x, size.width, count, 8.dp.toPx()))
                 }
+            }
+            .semantics {
+                contentDescription = "雨雲の時刻"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = index.toFloat(),
+                    range = 0f..(count - 1).coerceAtLeast(1).toFloat(),
+                )
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -2515,7 +2532,7 @@ private fun WeekSection(weather: WeatherResponse, palette: WeatherPalette) {
     val daily = weather.daily
     val weekMin = daily.minTemperatures.minOrNull() ?: 0.0
     val weekMax = daily.maxTemperatures.maxOrNull() ?: 1.0
-    var selectedIndex by remember { mutableStateOf(-1) }
+    var selectedIndex by rememberSaveable { mutableStateOf(-1) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(26.dp))
