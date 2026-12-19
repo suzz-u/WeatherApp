@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -151,7 +152,9 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -2033,6 +2036,9 @@ private fun RadarOverlay(
 private const val RADAR_MIN_ZOOM = 5
 private const val RADAR_MAX_ZOOM = 9
 
+// RainViewer's radar tiles stop at zoom 7.
+private const val RADAR_TILE_MAX_ZOOM = 7
+
 // Universal Blue, the radar's own colours, at the steps the legend shows.
 private val RADAR_LEGEND = listOf(
     Color(0xFF88DDEE),
@@ -2055,10 +2061,23 @@ private fun RadarView(
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val tileCount = 9
     var zoom by rememberSaveable { mutableStateOf(7) }
     var index by remember(frames) { mutableStateOf(frames.lastIndex) }
     var playing by remember(frames) { mutableStateOf(true) }
+
+    // RainViewer draws no radar past zoom 7, so the radar stays there while
+    // the map zooms on and the radar tiles are drawn larger over it.
+    val radarZoom = minOf(zoom, RADAR_TILE_MAX_ZOOM)
+    val tileScale = 1 shl (zoom - radarZoom)
+    val tileX = tileX(city.longitude, zoom)
+    val tileY = tileY(city.latitude, zoom)
+    val mapLeft = (tileX - 1) / tileScale.toFloat()
+    val mapTop = (tileY - 1) / tileScale.toFloat()
+    val firstX = floor(mapLeft).toInt()
+    val firstY = floor(mapTop).toInt()
+    val lastX = ceil(mapLeft + 3f / tileScale).toInt()
+    val lastY = ceil(mapTop + 3f / tileScale).toInt()
+    val tileCount = (lastX - firstX).coerceAtLeast(1) * (lastY - firstY).coerceAtLeast(1)
     var loaded by remember(index, zoom) { mutableStateOf(0) }
 
     val nowSeconds = remember(frames) { Instant.now().epochSecond }
@@ -2077,8 +2096,6 @@ private fun RadarView(
     val frame = frames[index]
     val path = frame.path ?: return
     val host = radar.host ?: "https://tilecache.rainviewer.com"
-    val tileX = tileX(city.longitude, zoom)
-    val tileY = tileY(city.latitude, zoom)
     val zone = runCatching { ZoneId.of(timezone ?: "") }.getOrElse { ZoneId.systemDefault() }
     val frameTime = frame.time?.let {
         Instant.ofEpochSecond(it).atZone(zone).format(TIME_FORMATTER)
@@ -2109,6 +2126,7 @@ private fun RadarView(
                 .padding(horizontal = PagePadding)
                 .aspectRatio(1f)
                 .background(palette.softHairline)
+                .clip(RectangleShape)
                 .border(1.dp, palette.hairline),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -2131,17 +2149,21 @@ private fun RadarView(
                         )
                     }
                 }
-                for (row in 0 until 3) {
-                    for (column in 0 until 3) {
+                val radarTileSize = tileSize * tileScale
+                for (row in firstY until lastY) {
+                    for (column in firstX until lastX) {
                         AsyncImage(
-                            model = "$host$path/256/$zoom/${tileX - 1 + column}/${tileY - 1 + row}/2/1_1.png",
+                            model = "$host$path/256/$radarZoom/$column/$row/2/1_1.png",
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             onSuccess = { loaded = (loaded + 1).coerceAtMost(tileCount) },
                             onError = { loaded = (loaded + 1).coerceAtMost(tileCount) },
                             modifier = Modifier
-                                .size(tileSize)
-                                .offset(x = tileSize * column.toFloat(), y = tileSize * row.toFloat()),
+                                .size(radarTileSize)
+                                .offset(
+                                    x = (column - mapLeft) * radarTileSize,
+                                    y = (row - mapTop) * radarTileSize,
+                                ),
                         )
                     }
                 }
