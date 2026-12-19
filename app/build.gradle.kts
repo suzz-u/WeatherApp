@@ -1,3 +1,4 @@
+import java.io.File
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,13 +15,25 @@ android {
         applicationId = "com.example.weatherforecast"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
+    }
+
+    // The release workflow keeps this key in its cache, so every version is
+    // signed with the same key and installs over the last one.
+    signingConfigs {
+        create("release") {
+            storeFile = File(System.getProperty("user.home"), ".android/weather-release.keystore")
+            storePassword = "weatherforecast"
+            keyAlias = "weather"
+            keyPassword = "weatherforecast"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

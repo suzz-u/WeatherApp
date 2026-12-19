@@ -52,11 +52,33 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
+      # Every CI run used to make its own debug key, so a new version was not
+      # signed like the installed one and the installer refused it. The key is
+      # kept in the cache and reused, so all releases share one signature.
+      - name: Keep the signing key
+        id: key
+        if: steps.check.outputs.exists == 'false'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/weather-release.keystore
+          key: weather-release-keystore-v1
+
+      - name: Make the signing key if it is new
+        if: steps.check.outputs.exists == 'false' && steps.key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/weather-release.keystore \
+            -storepass weatherforecast -alias weather -keypass weatherforecast \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Weather Forecast, O=Weather Forecast, C=JP"
+
+      # The release build is not debuggable, which Play Protect warns about
+      # less than the debug one.
+      - name: Build release APK
         if: steps.check.outputs.exists == 'false'
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace --no-daemon --console=plain
+          ./gradlew assembleRelease --stacktrace --no-daemon --console=plain
 
       - name: Publish the release
         if: steps.check.outputs.exists == 'false'
@@ -65,7 +87,7 @@ jobs:
         run: |
           version=${{ steps.version.outputs.version }}
           asset="Weather_Forecast_$version.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$asset"
+          cp app/build/outputs/apk/release/app-release.apk "$asset"
           # The changes of this version, taken from the changelog.
           awk -v header="## v$version" '$0 == header { found = 1; next } /^## v/ { found = 0 } found' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then
