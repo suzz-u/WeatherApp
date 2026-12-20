@@ -21,6 +21,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -2045,7 +2048,7 @@ private fun RadarOverlay(
 }
 
 private const val RADAR_MIN_ZOOM = 5
-private const val RADAR_MAX_ZOOM = 12
+private const val RADAR_MAX_ZOOM = 13
 
 // RainViewer's radar tiles stop at zoom 7.
 private const val RADAR_TILE_MAX_ZOOM = 7
@@ -2143,7 +2146,35 @@ private fun RadarView(
                 .aspectRatio(1f)
                 .background(palette.softHairline)
                 .clip(RectangleShape)
-                .border(1.dp, palette.hairline),
+                .border(1.dp, palette.hairline)
+                .pointerInput(Unit) {
+                    // Pinch with two fingers to zoom: one step each time their
+                    // spread changes by 40%, so the map follows the fingers.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var spread = 1f
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size > 1) {
+                                spread *= event.calculateZoom()
+                                if (spread >= 1.4f) {
+                                    zoom = (zoom + 1).coerceAtMost(RADAR_MAX_ZOOM)
+                                    spread = 1f
+                                } else if (spread <= 0.7f) {
+                                    zoom = (zoom - 1).coerceAtLeast(RADAR_MIN_ZOOM)
+                                    spread = 1f
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            zoom = (zoom + 1).coerceAtMost(RADAR_MAX_ZOOM)
+                        },
+                    )
+                },
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val tileSize = maxWidth / 3f
