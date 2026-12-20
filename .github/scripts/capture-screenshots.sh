@@ -114,31 +114,58 @@ wait_for_weather() {
     return 1
 }
 
-# A page, whole, in one picture: the display is made as tall as the page, so
-# the screenshot runs from the status bar down to the update row with nothing
-# left out and nothing cut.
+lowest_y() {
+    printf '%s\n' "$1" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
+        | grep -o '[0-9]*\]' | tr -d ']' | sort -n | tail -n 1
+}
+
+# A page, whole, in one picture: the display is made as tall as the page, or
+# the page is drawn smaller when the display will not grow, so the screenshot
+# runs from the status bar down to the update row with nothing cut.
 whole_page() {
-    local name="$1" height dump bottom fit
-    for height in 5400 8100 11800 16200; do
-        adb shell wm size "1080x$height"
+    local name="$1" height density dump bottom fit
+    for height in 4096 6144 8192 12288; do
+        adb shell wm size "1080x$height" || true
         sleep 5
+        echo "size 1080x$height: $(adb shell wm size | tr '\n' ' ')"
         wait_for_weather || continue
         dump=$(dump_ui) || dump=""
+        echo "  page reaches y=$(lowest_y "$dump")"
         bottom=$(bounds_of "$dump" "アプリを更新" 2>/dev/null | awk '{print $4}') || bottom=""
         if [ -n "$bottom" ]; then
             # Room for the bottom padding and the system navigation bar.
             fit=$((bottom + 200))
-            adb shell wm size "1080x$fit"
+            adb shell wm size "1080x$fit" || true
             sleep 5
             wait_for_weather || continue
             screencap "$name"
-            reset_size
-            wait_for_weather || return 1
+            adb shell wm size reset || true
+            sleep 5
+            wait_for_weather || true
             return 0
         fi
     done
+
+    adb shell wm size reset || true
+    for density in 140 120; do
+        adb shell wm density "$density" || true
+        sleep 5
+        echo "density $density: $(adb shell wm density | tr '\n' ' ')"
+        wait_for_weather || continue
+        dump=$(dump_ui) || dump=""
+        bottom=$(bounds_of "$dump" "アプリを更新" 2>/dev/null | awk '{print $4}') || bottom=""
+        echo "  update row at ${bottom:-nowhere}, page reaches y=$(lowest_y "$dump")"
+        if [ -n "$bottom" ]; then
+            screencap "$name"
+            adb shell wm density reset || true
+            sleep 5
+            wait_for_weather || true
+            return 0
+        fi
+    done
+    adb shell wm density reset || true
     echo "The whole page did not fit the display"
-    reset_size
+    sleep 5
     wait_for_weather || true
     return 1
 }
