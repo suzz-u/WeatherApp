@@ -19,25 +19,17 @@
 
 ## スクリーンショット
 
-| ホーム | 指標 | シーン別アドバイス |
-| --- | --- | --- |
-| ![ホーム](screenshots/home.png) | ![指標](screenshots/metrics.png) | ![シーン別アドバイス](screenshots/insight.png) |
-
-| 時間ごと | 気温の推移 | 太陽 |
-| --- | --- | --- |
-| ![時間ごと](screenshots/hourly.png) | ![気温の推移](screenshots/chart.png) | ![太陽](screenshots/sun.png) |
-
-| 風 | 7日間 | 夜 |
-| --- | --- | --- |
-| ![風](screenshots/wind.png) | ![7日間](screenshots/week.png) | ![夜](screenshots/night.png) |
+| ホーム（全体） | 夜（全体） |
+| --- | --- |
+| ![ホーム](screenshots/home.png) | ![夜](screenshots/night.png) |
 
 | 検索 | 検索結果 | お気に入り |
 | --- | --- | --- |
 | ![検索](screenshots/search.png) | ![検索結果](screenshots/search-results.png) | ![お気に入り](screenshots/favorites.png) |
 
-| 日別の詳細 | 雨雲レーダー | 過去7日間 |
-| --- | --- | --- |
-| ![日別の詳細](screenshots/day.png) | ![雨雲レーダー](screenshots/radar.png) | ![過去7日間](screenshots/past.png) |
+| 日別の詳細 | 雨雲レーダー |
+| --- | --- |
+| ![日別の詳細](screenshots/day.png) | ![雨雲レーダー](screenshots/radar.png) |
 
 ## インストール
 

@@ -1,0 +1,98 @@
+name: Capture App Screenshots
+
+on:
+  push:
+    paths:
+      - 'app/**'
+      - '.github/workflows/screenshot.yml'
+      - '.github/scripts/capture-screenshots.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
+
+jobs:
+  screenshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run emulator and capture screenshots
+        id: capture
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 1.1.1.1 -dns-server 1.0.0.1
+          script: bash .github/scripts/capture-screenshots.sh
+
+      - name: Run emulator and capture screenshots (second attempt)
+        id: capture_retry
+        if: steps.capture.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -dns-server 1.1.1.1 -dns-server 1.0.0.1
+          script: bash .github/scripts/capture-screenshots.sh
+
+      - name: Upload screenshots and emulator logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screenshots
+          path: |
+            screenshots/*.png
+            logs/*.txt
+          if-no-files-found: warn
+
+      - name: Stop when the emulator failed twice
+        if: steps.capture.outcome == 'failure' && steps.capture_retry.outcome == 'failure'
+        run: |
+          echo "Both capture attempts failed; logs/diagnostics.txt in the artifact says why."
+          exit 1
+
+      - name: Commit screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A screenshots
+          git commit -m "Add app screenshots [skip ci]" || exit 0
+          git push
