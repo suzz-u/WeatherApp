@@ -2107,22 +2107,22 @@ private fun RadarView(
     val frameTime = frame.time?.let {
         Instant.ofEpochSecond(it).atZone(zone).format(TIME_FORMATTER)
     }
-    // The map is washed out so the rain reads on top of it: pale grey by day,
-    // dim grey at night. OpenStreetMap's own tiles are drawn for daylight.
+    // The map is washed out so the rain reads on top of it: a pale wash by day,
+    // and an inverted dark map at night so streets and labels stay readable.
     val mapFilter = ColorFilter.colorMatrix(
         ColorMatrix(
             if (palette.isDark) {
                 floatArrayOf(
-                    0.28f, 0.28f, 0.28f, 0f, 0f,
-                    0.28f, 0.28f, 0.28f, 0f, 0f,
-                    0.28f, 0.28f, 0.28f, 0f, 0f,
+                    -0.29f, -0.24f, -0.02f, 0f, 140f,
+                    -0.07f, -0.46f, -0.02f, 0f, 140f,
+                    -0.07f, -0.24f, -0.24f, 0f, 140f,
                     0f, 0f, 0f, 1f, 0f,
                 )
             } else {
                 floatArrayOf(
-                    0.42f, 0.34f, 0.03f, 0f, 48f,
-                    0.10f, 0.66f, 0.03f, 0f, 48f,
-                    0.10f, 0.34f, 0.35f, 0f, 48f,
+                    0.62f, 0.26f, 0.03f, 0f, 24f,
+                    0.08f, 0.80f, 0.03f, 0f, 24f,
+                    0.08f, 0.26f, 0.57f, 0f, 24f,
                     0f, 0f, 0f, 1f, 0f,
                 )
             },
@@ -2394,20 +2394,21 @@ private fun RadarScrubber(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit,
 ) {
+    val inset = 10.dp
     Box(
         modifier = modifier
-            .height(36.dp)
+            .height(48.dp)
             .pointerInput(count) {
                 detectTapGestures { offset ->
-                    onSelect(scrubFrame(offset.x, size.width, count, 8.dp.toPx()))
+                    onSelect(scrubFrame(offset.x, size.width, count, inset.toPx()))
                 }
             }
             .pointerInput(count) {
                 detectHorizontalDragGestures(onDragStart = { offset ->
-                    onSelect(scrubFrame(offset.x, size.width, count, 8.dp.toPx()))
+                    onSelect(scrubFrame(offset.x, size.width, count, inset.toPx()))
                 }) { change, _ ->
                     change.consume()
-                    onSelect(scrubFrame(change.position.x, size.width, count, 8.dp.toPx()))
+                    onSelect(scrubFrame(change.position.x, size.width, count, inset.toPx()))
                 }
             }
             .semantics {
@@ -2419,31 +2420,32 @@ private fun RadarScrubber(
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val inset = 8.dp.toPx()
+            val trackInset = inset.toPx()
             val trackY = size.height / 2f
-            val track = size.width - inset * 2
+            val track = size.width - trackInset * 2
             val step = if (count > 1) track / (count - 1) else 0f
             drawLine(
                 color = palette.hairline,
-                start = Offset(inset, trackY),
-                end = Offset(size.width - inset, trackY),
-                strokeWidth = 1.dp.toPx(),
+                start = Offset(trackInset, trackY),
+                end = Offset(size.width - trackInset, trackY),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round,
             )
             for (tick in 0 until count) {
-                val x = inset + step * tick
+                val x = trackInset + step * tick
                 val isNow = tick == nowIndex
-                val half = (if (isNow) 7.dp else 4.dp).toPx()
+                val half = (if (isNow) 12.dp else 7.dp).toPx()
                 drawLine(
                     color = if (isNow) palette.accent else palette.muted.copy(alpha = 0.55f),
                     start = Offset(x, trackY - half),
                     end = Offset(x, trackY + half),
-                    strokeWidth = (if (isNow) 1.5.dp else 1.dp).toPx(),
+                    strokeWidth = (if (isNow) 2.dp else 1.5.dp).toPx(),
                     cap = StrokeCap.Round,
                 )
             }
-            val knob = Offset(inset + step * index, trackY)
-            drawCircle(color = palette.accent, radius = 6.dp.toPx(), center = knob)
-            drawCircle(color = palette.background, radius = 2.4.dp.toPx(), center = knob)
+            val knob = Offset(trackInset + step * index, trackY)
+            drawCircle(color = palette.background, radius = 12.dp.toPx(), center = knob)
+            drawCircle(color = palette.accent, radius = 9.dp.toPx(), center = knob)
         }
     }
 }
