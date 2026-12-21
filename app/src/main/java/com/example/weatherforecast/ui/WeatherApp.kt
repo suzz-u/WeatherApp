@@ -1223,7 +1223,8 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
         Spacer(Modifier.height(10.dp))
         Hairline(palette, strong = true)
 
-        repeat(8) { offset ->
+        // 24 hours, as the heading says, not the 8 the list used to draw.
+        repeat(24) { offset ->
             val index = start + offset
             val time = hourly.time.getOrNull(index)
             if (time != null) {
