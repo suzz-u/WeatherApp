@@ -2010,7 +2010,15 @@ private fun RadarOverlay(
 
             Spacer(Modifier.height(16.dp))
             if (radar != null && city != null) {
-                RadarView(radar = radar, city = city, timezone = timezone, palette = palette)
+                RadarView(
+                    radar = radar,
+                    city = city,
+                    timezone = timezone,
+                    palette = palette,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
             } else {
                 Text(
                     text = "レーダーを取得できませんでした",
@@ -2069,6 +2077,7 @@ private fun RadarView(
     city: CityResult,
     timezone: String?,
     palette: WeatherPalette,
+    modifier: Modifier = Modifier,
 ) {
     val frames: List<RadarFrame> = (radar.radar?.past.orEmpty() + radar.radar?.nowcast.orEmpty())
         .filter { it.path != null }
@@ -2084,28 +2093,11 @@ private fun RadarView(
     // the map zooms on and the radar tiles are drawn larger over it.
     val radarZoom = minOf(zoom, RADAR_TILE_MAX_ZOOM)
     val tileScale = 1 shl (zoom - radarZoom)
-    val tileX = tileX(city.longitude, zoom)
-    val tileY = tileY(city.latitude, zoom)
-    val mapLeft = (tileX - 1) / tileScale.toFloat()
-    val mapTop = (tileY - 1) / tileScale.toFloat()
-    val firstX = floor(mapLeft).toInt()
-    val firstY = floor(mapTop).toInt()
-    val lastX = ceil(mapLeft + 3f / tileScale).toInt()
-    val lastY = ceil(mapTop + 3f / tileScale).toInt()
-    val tileCount = (lastX - firstX).coerceAtLeast(1) * (lastY - firstY).coerceAtLeast(1)
     var loaded by remember(index, zoom) { mutableStateOf(0) }
 
     val nowSeconds = remember(frames) { Instant.now().epochSecond }
     val nowIndex = remember(frames) {
         frames.indexOfLast { (it.time ?: 0L) <= nowSeconds }.coerceAtLeast(frames.lastIndex)
-    }
-
-    // Wait for the tiles of the frame on screen before moving on. A slow
-    // connection then runs the loop slower instead of flashing empty tiles.
-    LaunchedEffect(index, zoom, loaded, playing) {
-        if (!playing || frames.size < 2 || loaded < tileCount) return@LaunchedEffect
-        delay(RADAR_FRAME_MS)
-        index = (index + 1) % frames.size
     }
 
     val frame = frames[index]
@@ -2139,12 +2131,14 @@ private fun RadarView(
     val span = "${relativeTime(frames.first().time, nowSeconds)}〜" +
         relativeTime(frames.last().time, nowSeconds)
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PagePadding)
-                .aspectRatio(1f)
+                // The map takes every pixel the screen has left, not a square,
+                // so the radar screen is the whole screen.
+                .weight(1f)
                 .background(palette.softHairline)
                 .clip(RectangleShape)
                 .border(1.dp, palette.hairline)
@@ -2179,13 +2173,26 @@ private fun RadarView(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val tileSize = maxWidth / 3f
-                for (row in 0 until 3) {
-                    for (column in 0 until 3) {
-                        val x = tileX - 1 + column
-                        val y = tileY - 1 + row
+                // As many rows of tiles, and of radar at its own zoom, as the
+                // map is tall now.
+                val rows = ceil(maxHeight / tileSize).toInt().coerceAtLeast(3)
+
+                // The city sits at the middle of the map both ways, so the map
+                // turns around the city.
+                val centerX = tileX(city.longitude, zoom) + tileFractionX(city.longitude, zoom)
+                val centerY = tileY(city.latitude, zoom) + tileFractionY(city.latitude, zoom)
+                val left = centerX - 1.5f
+                val top = centerY - rows / 2f
+
+                val firstColumn = floor(left).toInt()
+                val firstRow = floor(top).toInt()
+                val lastColumn = ceil(left + 3f).toInt()
+                val lastRow = ceil(top + rows).toInt()
+                for (row in firstRow until lastRow) {
+                    for (column in firstColumn until lastColumn) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
-                                .data("https://tile.openstreetmap.org/$zoom/$x/$y.png")
+                                .data("https://tile.openstreetmap.org/$zoom/$column/$row.png")
                                 .addHeader("User-Agent", "WeatherForecast/1.0 (Android)")
                                 .build(),
                             contentDescription = null,
@@ -2193,45 +2200,56 @@ private fun RadarView(
                             colorFilter = mapFilter,
                             modifier = Modifier
                                 .size(tileSize)
-                                .offset(x = tileSize * column.toFloat(), y = tileSize * row.toFloat()),
-                        )
-                    }
-                }
-                val radarTileSize = tileSize * tileScale
-                // 512 pixel tiles keep the rain sharper once it is drawn larger.
-                val radarPixels = if (tileScale > 1) 512 else 256
-                for (row in firstY until lastY) {
-                    for (column in firstX until lastX) {
-                        AsyncImage(
-                            model = "$host$path/$radarPixels/$radarZoom/$column/$row/2/1_1.png",
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            onSuccess = { loaded = (loaded + 1).coerceAtMost(tileCount) },
-                            onError = { loaded = (loaded + 1).coerceAtMost(tileCount) },
-                            modifier = Modifier
-                                .size(radarTileSize)
                                 .offset(
-                                    x = (column - mapLeft) * radarTileSize,
-                                    y = (row - mapTop) * radarTileSize,
+                                    x = tileSize * (column - left),
+                                    y = tileSize * (row - top),
                                 ),
                         )
                     }
                 }
 
-                // The city is somewhere inside its tile, not the tile's centre.
-                val markerX = tileSize * (1f + tileFractionX(city.longitude, zoom))
-                val markerY = tileSize * (1f + tileFractionY(city.latitude, zoom))
-                Box(
-                    modifier = Modifier
-                        .offset(x = markerX - tileSize / 2f, y = markerY - tileSize / 2f)
-                        .size(tileSize),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        drawCircle(color = palette.background, radius = 5.dp.toPx(), center = center)
-                        drawCircle(color = palette.accent, radius = 3.dp.toPx(), center = center)
+                val radarLeft = left / tileScale
+                val radarTop = top / tileScale
+                val radarTileSize = tileSize * tileScale
+                // 512 pixel tiles keep the rain sharper once it is drawn larger.
+                val radarPixels = if (tileScale > 1) 512 else 256
+                val radarFirstColumn = floor(radarLeft).toInt()
+                val radarFirstRow = floor(radarTop).toInt()
+                val radarLastColumn = ceil(radarLeft + 3f / tileScale).toInt()
+                val radarLastRow = ceil(radarTop + rows / tileScale).toInt()
+                val radarCount = (radarLastColumn - radarFirstColumn) *
+                    (radarLastRow - radarFirstRow)
+
+                // Wait for the tiles of the frame on screen before moving on. A
+                // slow connection then runs the loop slower instead of flashing
+                // empty tiles.
+                LaunchedEffect(index, zoom, loaded, playing) {
+                    if (!playing || frames.size < 2 || loaded < radarCount) return@LaunchedEffect
+                    delay(RADAR_FRAME_MS)
+                    index = (index + 1) % frames.size
+                }
+                for (row in radarFirstRow until radarLastRow) {
+                    for (column in radarFirstColumn until radarLastColumn) {
+                        AsyncImage(
+                            model = "$host$path/$radarPixels/$radarZoom/$column/$row/2/1_1.png",
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            onSuccess = { loaded = (loaded + 1).coerceAtMost(radarCount) },
+                            onError = { loaded = (loaded + 1).coerceAtMost(radarCount) },
+                            modifier = Modifier
+                                .size(radarTileSize)
+                                .offset(
+                                    x = (column - radarLeft) * radarTileSize,
+                                    y = (row - radarTop) * radarTileSize,
+                                ),
+                        )
                     }
+                }
+
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    drawCircle(color = palette.background, radius = 5.dp.toPx(), center = center)
+                    drawCircle(color = palette.accent, radius = 3.dp.toPx(), center = center)
                 }
             }
 
