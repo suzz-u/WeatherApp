@@ -91,6 +91,14 @@ scroll_until() {
         adb shell input swipe 540 1900 540 1100 350
         sleep 2
     done
+    # The section may have been left above the list: look back up for it.
+    for attempt in $(seq 1 20); do
+        adb shell input swipe 540 1100 540 1900 350
+        sleep 2
+        if node_center "$needle" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
     echo "Section $needle never came into view"
     return 1
 }
@@ -199,9 +207,18 @@ scroll_until "7日間"
 sleep 2
 tap_node "今日"
 sleep 4
+# The sheet is only there once its rows are in the dump; if the tap landed
+# before the row was ready, ask again instead of pressing back on the page.
+if ! node_center "降水量" >/dev/null 2>&1; then
+    echo "Day sheet did not open; tapping 今日 again"
+    tap_node "今日"
+    sleep 4
+fi
 screencap day
-adb shell input keyevent 4
-sleep 3
+if node_center "降水量" >/dev/null 2>&1; then
+    adb shell input keyevent 4
+    sleep 3
+fi
 
 # The rain radar, as a screen of its own.
 scroll_until "雨雲の動きを見る"
