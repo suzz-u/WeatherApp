@@ -87,6 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -101,6 +102,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -688,7 +690,11 @@ private fun TodayHero(
     val unitInteraction = remember { MutableInteractionSource() }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        // The stepped gradient sits behind the hero: steps that reach further
+        // and deepen as they go down, the way Lume's timeline is drawn.
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind { heroSteps(palette) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(30.dp))
@@ -784,6 +790,23 @@ private fun TodayHero(
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+private fun DrawScope.heroSteps(palette: WeatherPalette) {
+    val count = 9
+    val gap = 4.dp.toPx()
+    val stepHeight = (size.height - gap * (count - 1)) / count
+    val bleed = 16.dp.toPx()
+    for (step in 0 until count) {
+        val fraction = 0.30f + step * (0.70f / (count - 1))
+        val alpha = 0.06f + step * (0.20f / (count - 1))
+        drawRoundRect(
+            color = palette.accent.copy(alpha = alpha),
+            topLeft = Offset(-bleed, step * (stepHeight + gap)),
+            size = Size(size.width * fraction + bleed, stepHeight),
+            cornerRadius = CornerRadius(stepHeight / 2f),
+        )
     }
 }
 
