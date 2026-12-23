@@ -1221,13 +1221,6 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
     }.coerceAtLeast(0)
     val metric = HourlyMetric.size
 
-    // The hours on show and how cold and warm they are: every step is as long
-    // as its hour's value, whichever value the setting picks.
-    val temperatures = (start until start + 24).mapNotNull { hourly.temperatures.getOrNull(it) }
-    val coldest = temperatures.minOrNull() ?: 0.0
-    val warmest = temperatures.maxOrNull() ?: 1.0
-    val span = (warmest - coldest).coerceAtLeast(1.0)
-
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(24.dp))
         Row(
@@ -1257,8 +1250,11 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                 val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
                 val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
                 val sizeFraction = when (metric) {
-                    HourlySize.TEMPERATURE ->
-                        0.24f + 0.72f * ((temperature - coldest) / span).toFloat()
+                    // The scale runs below zero too: -20° is the shortest and
+                    // 40° the longest, so a cold hour stays a short step.
+                    HourlySize.TEMPERATURE -> (
+                        (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
+                        ).toFloat()
                     HourlySize.RAIN -> probability / 100f
                 }
                 StaircaseRow(
@@ -1277,6 +1273,11 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
         }
     }
 }
+
+// The two ends of the temperature step: the coldest still short, the warmest
+// the full width, with the zero crossing inside them.
+private const val COLDEST_DEGREES = -20.0
+private const val WARMEST_DEGREES = 40.0
 
 @Composable
 private fun HourlySizeToggle(palette: WeatherPalette, modifier: Modifier = Modifier) {
