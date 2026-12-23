@@ -1296,15 +1296,15 @@ private fun StaircaseRow(
             )
             Spacer(Modifier.width(12.dp))
             // The chance of rain reads as how much of the bar is filled, not as
-            // a colour that changes on the number.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(palette.muted.copy(alpha = 0.22f)),
-            ) {
-                if (probability > 0) {
+            // a colour that changes on the number. A 0% hour draws no bar.
+            if (probability > 0) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(palette.muted.copy(alpha = 0.22f)),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth((probability / 100f).coerceIn(0f, 1f))
@@ -1313,6 +1313,8 @@ private fun StaircaseRow(
                             .background(palette.accent),
                     )
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.width(10.dp))
             Text(
