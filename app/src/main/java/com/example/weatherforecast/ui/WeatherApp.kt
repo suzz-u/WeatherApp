@@ -1318,26 +1318,23 @@ private fun StaircaseRow(
                 precipitationColor = palette.accent,
             )
             Spacer(Modifier.width(12.dp))
-            // The chance of rain reads as how much of the bar is filled, not as
-            // a colour that changes on the number. A 0% hour draws no bar.
-            if (probability > 0) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(palette.muted.copy(alpha = 0.22f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth((probability / 100f).coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(palette.accent),
+            // The chance of rain is the length of the bar itself: a 0% hour
+            // draws nothing at all, and from 1% every percent draws it longer.
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp),
+            ) {
+                if (probability > 0) {
+                    val length = (size.width * (probability / 100f))
+                        .coerceAtLeast(3.dp.toPx())
+                        .coerceAtMost(size.width)
+                    drawRoundRect(
+                        color = palette.accent,
+                        size = Size(length, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f),
                     )
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.width(10.dp))
             Text(
