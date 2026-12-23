@@ -205,20 +205,28 @@ tap_node "検索を閉じる"
 sleep 3
 scroll_until "7日間"
 sleep 2
+# A 7日間 header at the very bottom leaves 今日 out of the display: bring the
+# day rows up before tapping one.
+adb shell input swipe 540 1900 540 1300 350
+sleep 2
 tap_node "今日"
 sleep 4
 # The sheet is only there once its rows are in the dump; if the tap landed
 # before the row was ready, ask again instead of pressing back on the page.
 if ! node_center "降水量" >/dev/null 2>&1; then
     echo "Day sheet did not open; tapping 今日 again"
+    adb shell input swipe 540 1900 540 1300 350
+    sleep 2
     tap_node "今日"
     sleep 4
 fi
-screencap day
-if node_center "降水量" >/dev/null 2>&1; then
-    adb shell input keyevent 4
-    sleep 3
+if ! node_center "降水量" >/dev/null 2>&1; then
+    echo "Day sheet never opened"
+    exit 1
 fi
+screencap day
+adb shell input keyevent 4
+sleep 3
 
 # The rain radar, as a screen of its own.
 scroll_until "雨雲の動きを見る"
