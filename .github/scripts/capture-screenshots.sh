@@ -253,6 +253,19 @@ sleep 10
 wait_for_weather || true
 whole_page night
 
+# Hokkaido: December below zero, to see the cold end of the hourly steps.
+tap_node "都市を検索"
+sleep 5
+adb shell input text "Sapporo"
+sleep 6
+adb shell input keyevent 4
+sleep 3
+scroll_until "札幌"
+tap_node "札幌"
+sleep 10
+wait_for_weather || true
+whole_page hokkaido
+
 # The earlier cropped shots are replaced by these whole ones.
 rm -f screenshots/metrics.png screenshots/insight.png screenshots/hourly.png \
     screenshots/chart.png screenshots/sun.png screenshots/wind.png \
