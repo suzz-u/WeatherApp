@@ -11,20 +11,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val Primary = Color(0xFFE38200)
+private val Primary = Color(0xFF0B74D6)
 private val OnPrimary = Color(0xFFFFFFFF)
-private val PrimaryContainer = Color(0xFFFDE79E)
-private val OnPrimaryContainer = Color(0xFF6E3F00)
+private val PrimaryContainer = Color(0xFFD3E8FB)
+private val OnPrimaryContainer = Color(0xFF0A3552)
 private val Secondary = Color(0xFF3C7EA8)
 private val SecondaryContainer = Color(0xFFDEE9F4)
 private val OnSecondaryContainer = Color(0xFF24485E)
 private val Surface = Color(0xFFFCF3DA)
 private val SurfaceVariant = Color(0xFFF2E6C6)
 
-private val DarkPrimary = Color(0xFFF2A70A)
-private val DarkOnPrimary = Color(0xFF3A2200)
-private val DarkPrimaryContainer = Color(0xFF5A3600)
-private val DarkOnPrimaryContainer = Color(0xFFFDE79E)
+private val DarkPrimary = Color(0xFF4DA3FF)
+private val DarkOnPrimary = Color(0xFF05243F)
+private val DarkPrimaryContainer = Color(0xFF0E3F66)
+private val DarkOnPrimaryContainer = Color(0xFFD3E8FB)
 private val DarkSurface = Color(0xFF000000)
 private val DarkSurfaceVariant = Color(0xFF262626)
 

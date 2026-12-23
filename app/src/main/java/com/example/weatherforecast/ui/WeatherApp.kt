@@ -1294,14 +1294,35 @@ private fun StaircaseRow(
                 accentColor = palette.accent,
                 precipitationColor = palette.accent,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            // The chance of rain reads as how much of the bar is filled, not as
+            // a colour that changes on the number.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(palette.muted.copy(alpha = 0.22f)),
+            ) {
+                if (probability > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((probability / 100f).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(palette.accent),
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = "${probability}%",
                 fontSize = 11.sp,
-                fontWeight = if (probability >= 50) FontWeight.Bold else FontWeight.Normal,
-                color = if (probability >= 50) palette.accent else palette.muted,
+                color = palette.muted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(34.dp),
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = "${Units.degrees(temperature)}°",
                 fontSize = 19.sp,

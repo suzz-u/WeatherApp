@@ -12,7 +12,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:letterSpacing="0.12"
-        android:textColor="#8A5C12"
+        android:textColor="#4E7188"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
         android:id="@+id/widget_description"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#8A5C12"
+        android:textColor="#4E7188"
         android:textSize="12sp" />
 
 </LinearLayout>
