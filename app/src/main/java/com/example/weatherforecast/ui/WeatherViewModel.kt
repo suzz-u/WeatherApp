@@ -73,6 +73,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         Units.attach(preferences)
+        HourlyMetric.attach(preferences)
         loadWeather(restoreCity() ?: CITY_TOKYO)
     }
 

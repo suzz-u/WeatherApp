@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
@@ -1218,6 +1219,14 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
     val start = hourly.time.indexOfFirst {
         it.startsWith(weather.current.time.take(13))
     }.coerceAtLeast(0)
+    val metric = HourlyMetric.size
+
+    // The hours on show and how cold and warm they are: every step is as long
+    // as its hour's value, whichever value the setting picks.
+    val temperatures = (start until start + 24).mapNotNull { hourly.temperatures.getOrNull(it) }
+    val coldest = temperatures.minOrNull() ?: 0.0
+    val warmest = temperatures.maxOrNull() ?: 1.0
+    val span = (warmest - coldest).coerceAtLeast(1.0)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(24.dp))
@@ -1235,13 +1244,7 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                 color = palette.muted,
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "24時間",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.0.sp,
-                color = palette.muted,
-            )
+            HourlySizeToggle(palette)
         }
         Spacer(Modifier.height(10.dp))
         Hairline(palette, strong = true)
@@ -1251,11 +1254,19 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
             val index = start + offset
             val time = hourly.time.getOrNull(index)
             if (time != null) {
+                val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
+                val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
+                val sizeFraction = when (metric) {
+                    HourlySize.TEMPERATURE ->
+                        0.24f + 0.72f * ((temperature - coldest) / span).toFloat()
+                    HourlySize.RAIN -> probability / 100f
+                }
                 StaircaseRow(
                     offset = offset,
                     time = time,
-                    temperature = hourly.temperatures.getOrNull(index) ?: 0.0,
-                    probability = hourly.precipitationProbability.getOrNull(index) ?: 0,
+                    temperature = temperature,
+                    probability = probability,
+                    sizeFraction = sizeFraction.coerceIn(0f, 1f),
                     code = hourly.weatherCodes.getOrNull(index) ?: 0,
                     isNow = offset == 0,
                     isDay = if (offset == 0) weather.current.isDay == 1 else isDayHour(time),
@@ -1268,11 +1279,69 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
 }
 
 @Composable
+private fun HourlySizeToggle(palette: WeatherPalette, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        HourlySizeOption(
+            label = "気温",
+            selected = HourlyMetric.size == HourlySize.TEMPERATURE,
+            palette = palette,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                HourlyMetric.select(HourlySize.TEMPERATURE)
+            },
+        )
+        Spacer(Modifier.width(14.dp))
+        HourlySizeOption(
+            label = "降水確率",
+            selected = HourlyMetric.size == HourlySize.RAIN,
+            palette = palette,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                HourlyMetric.select(HourlySize.RAIN)
+            },
+        )
+    }
+}
+
+@Composable
+private fun HourlySizeOption(
+    label: String,
+    selected: Boolean,
+    palette: WeatherPalette,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .sizeIn(minHeight = 36.dp)
+            .clickable(role = Role.Tab, onClickLabel = "時間ごとの大きさを${label}にする") { onClick() },
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) palette.accent else palette.muted,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected) palette.accent else Color.Transparent),
+        )
+    }
+}
+
+@Composable
 private fun StaircaseRow(
     offset: Int,
     time: String,
     temperature: Double,
     probability: Int,
+    sizeFraction: Float,
     code: Int,
     isNow: Boolean,
     isDay: Boolean,
@@ -1283,13 +1352,13 @@ private fun StaircaseRow(
             .fillMaxWidth()
             .height(52.dp),
     ) {
-        val widthFraction = (0.44f + offset * 0.055f).coerceAtMost(0.92f)
         val stepColor = palette.steps[offset % palette.steps.size]
 
+        // The step is as long as the hour's value: temperature or chance of rain.
         Box(
             modifier = Modifier
                 .offset(x = (-16).dp)
-                .width(maxWidth * widthFraction)
+                .width(maxWidth * sizeFraction)
                 .fillMaxHeight()
                 .background(stepColor.copy(alpha = 0.55f)),
         )
@@ -3435,6 +3504,31 @@ private fun SearchScreen(
                             letterSpacing = 1.2.sp,
                             color = palette.muted,
                         )
+                    }
+                    SoftHairline(palette)
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PagePadding, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = null,
+                            tint = palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "時間ごとの大きさ",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.text,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        HourlySizeToggle(palette)
                     }
                     SoftHairline(palette)
                 }
