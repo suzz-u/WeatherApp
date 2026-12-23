@@ -151,7 +151,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         val current = weather.current
         val snapshot = WidgetSnapshot(
             city = city.name,
-            temperature = Units.degrees(current.temperature).toString(),
+            temperature = Units.label(current.temperature),
             description = weatherDescription(current.weatherCode),
             kind = weatherKind(current.weatherCode).name,
             isDay = current.isDay == 1,

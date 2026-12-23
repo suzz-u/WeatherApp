@@ -266,6 +266,19 @@ sleep 10
 wait_for_weather || true
 whole_page hokkaido
 
+# Harbin: below zero all day, to see the cold figures and the short steps.
+tap_node "都市を検索"
+sleep 5
+adb shell input text "Harbin"
+sleep 6
+adb shell input keyevent 4
+sleep 3
+scroll_until "ハルビン"
+tap_node "ハルビン"
+sleep 10
+wait_for_weather || true
+whole_page harbin
+
 # The earlier cropped shots are replaced by these whole ones.
 rm -f screenshots/metrics.png screenshots/insight.png screenshots/hourly.png \
     screenshots/chart.png screenshots/sun.png screenshots/wind.png \

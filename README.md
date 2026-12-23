@@ -31,9 +31,9 @@
 | --- | --- |
 | ![日別の詳細](screenshots/day.png) | ![雨雲レーダー](screenshots/radar.png) |
 
-| 北海道（札幌） |
-| --- |
-| ![北海道](screenshots/hokkaido.png) |
+| 北海道（札幌） | ハルビン市（氷点下） |
+| --- | --- |
+| ![北海道](screenshots/hokkaido.png) | ![ハルビン](screenshots/harbin.png) |
 
 ## インストール
 

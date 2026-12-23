@@ -30,4 +30,10 @@ object Units {
 
     fun delta(celsius: Double): Int =
         if (state) (celsius * 9 / 5).roundToInt() else celsius.roundToInt()
+
+    // The figure as it is written in the app: below zero a proper minus
+    // (U+2212) instead of a hyphen, so a cold value reads as a number.
+    fun label(celsius: Double): String = label(degrees(celsius))
+
+    fun label(degrees: Int): String = if (degrees < 0) "−${-degrees}" else degrees.toString()
 }

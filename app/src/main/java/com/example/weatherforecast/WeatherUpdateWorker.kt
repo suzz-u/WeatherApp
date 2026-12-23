@@ -59,6 +59,8 @@ class WeatherUpdateWorker(
     private fun degrees(celsius: Double?, fahrenheit: Boolean): String {
         if (celsius == null) return "--"
         val value = if (fahrenheit) celsius * 9 / 5 + 32 else celsius
-        return value.roundToInt().toString()
+        val degrees = value.roundToInt()
+        // Below zero a proper minus, as the app writes it.
+        return if (degrees < 0) "−${-degrees}" else degrees.toString()
     }
 }

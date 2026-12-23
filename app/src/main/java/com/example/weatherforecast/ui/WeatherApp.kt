@@ -88,7 +88,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -103,7 +102,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -640,11 +638,11 @@ private fun weatherAlert(weather: WeatherResponse): WeatherAlert? {
         )
         maxTemperature >= 35 -> WeatherAlert(
             title = "熱中症警戒",
-            detail = "最高${Units.degrees(maxTemperature)}°の猛暑です。水分補給と日陰の利用を。",
+            detail = "最高${Units.label(maxTemperature)}°の猛暑です。水分補給と日陰の利用を。",
         )
         minTemperature <= -5 -> WeatherAlert(
             title = "路面凍結に注意",
-            detail = "最低${Units.degrees(minTemperature)}°まで冷え込みます。滑りやすい路面に注意。",
+            detail = "最低${Units.label(minTemperature)}°まで冷え込みます。滑りやすい路面に注意。",
         )
         else -> null
     }
@@ -691,11 +689,7 @@ private fun TodayHero(
     val unitInteraction = remember { MutableInteractionSource() }
 
     Column(
-        // The stepped gradient sits behind the hero: steps that reach further
-        // and deepen as they go down, the way Lume's timeline is drawn.
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind { heroSteps(palette) },
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(30.dp))
@@ -794,26 +788,16 @@ private fun TodayHero(
     }
 }
 
-private fun DrawScope.heroSteps(palette: WeatherPalette) {
-    val count = 9
-    val gap = 4.dp.toPx()
-    val stepHeight = (size.height - gap * (count - 1)) / count
-    val bleed = 16.dp.toPx()
-    for (step in 0 until count) {
-        val fraction = 0.30f + step * (0.70f / (count - 1))
-        val alpha = 0.06f + step * (0.20f / (count - 1))
-        drawRoundRect(
-            color = palette.accent.copy(alpha = alpha),
-            topLeft = Offset(-bleed, step * (stepHeight + gap)),
-            size = Size(size.width * fraction + bleed, stepHeight),
-            cornerRadius = CornerRadius(stepHeight / 2f),
-        )
-    }
-}
-
 private fun temperatureText(temperature: Double, palette: WeatherPalette): AnnotatedString =
     buildAnnotatedString {
-        append(Units.degrees(temperature).toString())
+        val degrees = Units.degrees(temperature)
+        // Below zero the figure turns to the theme's blue and takes a proper
+        // minus, so the cold reads before the number is read.
+        withStyle(
+            SpanStyle(color = if (degrees < 0) palette.accent else palette.text),
+        ) {
+            append(Units.label(degrees))
+        }
         // The degree rides at the top of the figure, as a superscript, instead
         // of hanging on the baseline like a full stop. The shift counts from
         // the paragraph's 104sp, not the degree's own 40sp, so 0.44 puts its
@@ -832,8 +816,8 @@ private fun weatherNarration(weather: WeatherResponse, past: DailyForecast?): St
         .maxOfOrNull { hourly.precipitationProbability.getOrNull(it) ?: 0 } ?: 0
     val todayMax = weather.daily.maxTemperatures.firstOrNull()
     val todayMin = weather.daily.minTemperatures.firstOrNull()
-    val highText = todayMax?.let { "${Units.degrees(it)}°" } ?: "--"
-    val lowText = todayMin?.let { "${Units.degrees(it)}°" } ?: "--"
+    val highText = todayMax?.let { "${Units.label(it)}°" } ?: "--"
+    val lowText = todayMin?.let { "${Units.label(it)}°" } ?: "--"
 
     val todayKey = weather.current.time.take(10)
     val todayIndex = past?.time?.indexOfFirst { it == todayKey } ?: -1
@@ -842,7 +826,7 @@ private fun weatherNarration(weather: WeatherResponse, past: DailyForecast?): St
         val difference = Units.delta(todayMax - yesterdayMax)
         when {
             difference > 0 -> "（昨日より+${difference}°）"
-            difference < 0 -> "（昨日より${difference}°）"
+            difference < 0 -> "（昨日より${Units.label(difference)}°）"
             else -> "（昨日と同じ）"
         }
     } else {
@@ -872,8 +856,8 @@ private fun MetricList(weather: WeatherResponse, palette: WeatherPalette) {
     val todayMin = weather.daily.minTemperatures.firstOrNull()
     val todayUv = weather.daily.uvIndexMax?.firstOrNull()
 
-    val highText = todayMax?.let { "${Units.degrees(it)}°" } ?: "--"
-    val lowText = todayMin?.let { "${Units.degrees(it)}°" } ?: "--"
+    val highText = todayMax?.let { "${Units.label(it)}°" } ?: "--"
+    val lowText = todayMin?.let { "${Units.label(it)}°" } ?: "--"
 
     val metrics = listOf(
         Metric(
@@ -883,7 +867,7 @@ private fun MetricList(weather: WeatherResponse, palette: WeatherPalette) {
         ),
         Metric(
             glyph = MetricGlyph.THERMOMETER,
-            value = "${Units.degrees(current.apparentTemperature)}°",
+            value = "${Units.label(current.apparentTemperature)}°",
             label = "体感温度",
         ),
         Metric(
@@ -1190,7 +1174,7 @@ private fun InsightSection(weather: WeatherResponse, palette: WeatherPalette) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "気温 ${Units.degrees(advice.temperature)}° ・ 降水 ${advice.precipitation}% ・ 風 ${advice.windSpeed} km/h ・ ${advice.score}点",
+                text = "気温 ${Units.label(advice.temperature)}° ・ 降水 ${advice.precipitation}% ・ 風 ${advice.windSpeed} km/h ・ ${advice.score}点",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.muted,
@@ -1416,10 +1400,10 @@ private fun StaircaseRow(
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "${Units.degrees(temperature)}°",
+                text = "${Units.label(temperature)}°",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.text,
+                color = if (temperature < 0) palette.accent else palette.text,
             )
         }
     }
@@ -1553,21 +1537,21 @@ private fun TemperatureChart(weather: WeatherResponse, palette: WeatherPalette) 
                 .padding(horizontal = PagePadding),
         ) {
             Text(
-                text = "今 ${Units.degrees(values.first())}°",
+                text = "今 ${Units.label(values.first())}°",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.muted,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "最高 ${Units.degrees(highest)}°",
+                text = "最高 ${Units.label(highest)}°",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.muted,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "最低 ${Units.degrees(lowest)}°",
+                text = "最低 ${Units.label(lowest)}°",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.muted,
@@ -2003,7 +1987,7 @@ private fun PastSection(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${Units.degrees(past.maxTemperatures.getOrNull(index) ?: 0.0)}° / ${Units.degrees(past.minTemperatures.getOrNull(index) ?: 0.0)}°",
+                    text = "${Units.label(past.maxTemperatures.getOrNull(index) ?: 0.0)}° / ${Units.label(past.minTemperatures.getOrNull(index) ?: 0.0)}°",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.text,
@@ -2807,7 +2791,7 @@ private fun DayDetail(
         Hairline(palette, strong = true)
         DetailRow(
             label = "最高 / 最低",
-            value = "${Units.degrees(daily.maxTemperatures.getOrNull(index) ?: 0.0)}° / ${Units.degrees(daily.minTemperatures.getOrNull(index) ?: 0.0)}°",
+            value = "${Units.label(daily.maxTemperatures.getOrNull(index) ?: 0.0)}° / ${Units.label(daily.minTemperatures.getOrNull(index) ?: 0.0)}°",
             palette = palette,
         )
         DetailRow(
@@ -2935,16 +2919,16 @@ private fun WeekRow(
             modifier = Modifier.width(64.dp),
         ) {
             Text(
-                text = "${Units.degrees(max)}°",
+                text = "${Units.label(max)}°",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.text,
+                color = if (max < 0) palette.accent else palette.text,
             )
             Text(
-                text = "${Units.degrees(min)}°",
+                text = "${Units.label(min)}°",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = palette.muted,
+                color = if (min < 0) palette.accent else palette.muted,
             )
         }
     }
