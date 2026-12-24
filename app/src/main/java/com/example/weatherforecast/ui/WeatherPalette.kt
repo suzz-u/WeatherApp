@@ -28,10 +28,10 @@ fun weatherPalette(kind: WeatherKind, isDay: Boolean): WeatherPalette {
             WeatherKind.RAIN, WeatherKind.SNOW -> WeatherPalette(
                 background = Color(0xFF000000),
                 steps = listOf(
-                    Color(0xFF001C1C),
-                    Color(0xFF003A36),
-                    Color(0xFF00605A),
-                    Color(0xFF00998A),
+                    Color(0xFF0E3350),
+                    Color(0xFF16507A),
+                    Color(0xFF1F6FA6),
+                    Color(0xFF2A8FD0),
                 ),
                 accent = BlueAtNight,
                 text = Color(0xFFFFFFFF),
@@ -44,10 +44,10 @@ fun weatherPalette(kind: WeatherKind, isDay: Boolean): WeatherPalette {
             WeatherKind.THUNDER -> WeatherPalette(
                 background = Color(0xFF000000),
                 steps = listOf(
-                    Color(0xFF2C0A24),
-                    Color(0xFF48103A),
-                    Color(0xFF5E1448),
-                    Color(0xFF7A1A58),
+                    Color(0xFF2A1650),
+                    Color(0xFF3D2178),
+                    Color(0xFF5430A3),
+                    Color(0xFF6A3FCF),
                 ),
                 accent = BlueAtNight,
                 text = Color(0xFFFFFFFF),
@@ -60,10 +60,10 @@ fun weatherPalette(kind: WeatherKind, isDay: Boolean): WeatherPalette {
             else -> WeatherPalette(
                 background = Color(0xFF000000),
                 steps = listOf(
-                    Color(0xFF1C1C1C),
-                    Color(0xFF262626),
-                    Color(0xFF323232),
-                    Color(0xFF404040),
+                    Color(0xFF16305A),
+                    Color(0xFF1F427A),
+                    Color(0xFF2A5699),
+                    Color(0xFF3570BF),
                 ),
                 accent = BlueAtNight,
                 text = Color(0xFFFFFFFF),
