@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.weatherforecast"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.0.7"
+        versionCode = 18
+        versionName = "2.0.8"
     }
 
     // The release workflow keeps this key in its cache, so every version is

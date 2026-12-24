@@ -1206,18 +1206,20 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
         it.startsWith(weather.current.time.take(13))
     }.coerceAtLeast(0)
     val metric = HourlyMetric.size
-    // Where the zero sits on the scale: zero degrees by temperature, the
-    // halfway mark by chance of rain. A dashed line there tells warm hours
-    // from cold ones at a glance.
+    // Where the zero sits on the single-value scale: zero degrees by
+    // temperature, the halfway mark by chance of rain. The butterfly needs
+    // no marker: its axis is the middle.
     val markerFraction = when (metric) {
         HourlySize.TEMPERATURE -> (
             (0.0 - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
             ).toFloat()
         HourlySize.RAIN -> 0.5f
+        HourlySize.BOTH -> null
     }
     val markerLabel = when (metric) {
         HourlySize.TEMPERATURE -> "0°"
         HourlySize.RAIN -> "50%"
+        HourlySize.BOTH -> ""
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1239,16 +1241,18 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                 Spacer(Modifier.weight(1f))
                 HourlySizeToggle(palette)
             }
-            Text(
-                text = markerLabel,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = palette.muted,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = maxWidth * markerFraction + 4.dp, y = (-10).dp),
-            )
+            if (markerFraction != null) {
+                Text(
+                    text = markerLabel,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = palette.muted,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = maxWidth * markerFraction + 4.dp, y = (-10).dp),
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         Hairline(palette, strong = true)
@@ -1262,20 +1266,20 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                     if (time != null) {
                         val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
                         val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
-                        val sizeFraction = when (metric) {
-                            // The scale runs below zero too: -20° is the shortest and
-                            // 40° the longest, so a cold hour stays a short step.
-                            HourlySize.TEMPERATURE -> (
-                                (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
-                                ).toFloat()
-                            HourlySize.RAIN -> probability / 100f
-                        }
+                        // The scale runs below zero too: -20° is the shortest and
+                        // 40° the longest, so a cold hour stays a short step.
+                        val temperatureFraction = (
+                            (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
+                            ).toFloat().coerceIn(0f, 1f)
+                        val rainFraction = (probability / 100f).coerceIn(0f, 1f)
                         StaircaseRow(
                             offset = offset,
                             time = time,
                             temperature = temperature,
                             probability = probability,
-                            sizeFraction = sizeFraction.coerceIn(0f, 1f),
+                            temperatureFraction = temperatureFraction,
+                            rainFraction = rainFraction,
+                            mode = metric,
                             code = hourly.weatherCodes.getOrNull(index) ?: 0,
                             isNow = offset == 0,
                             isDay = if (offset == 0) weather.current.isDay == 1 else isDayHour(time),
@@ -1285,17 +1289,20 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                     }
                 }
             }
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val x = size.width * markerFraction
-                drawLine(
-                    color = palette.muted.copy(alpha = 0.45f),
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(
-                        intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
-                    ),
-                )
+            val marker = markerFraction
+            if (marker != null) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val x = size.width * marker
+                    drawLine(
+                        color = palette.muted.copy(alpha = 0.45f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -1317,6 +1324,16 @@ private fun HourlySizeToggle(palette: WeatherPalette, modifier: Modifier = Modif
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 HourlyMetric.select(HourlySize.TEMPERATURE)
+            },
+        )
+        Spacer(Modifier.width(12.dp))
+        HourlySizeOption(
+            label = "両方",
+            selected = HourlyMetric.size == HourlySize.BOTH,
+            palette = palette,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                HourlyMetric.select(HourlySize.BOTH)
             },
         )
         Spacer(Modifier.width(14.dp))
@@ -1369,12 +1386,15 @@ private fun StaircaseRow(
     time: String,
     temperature: Double,
     probability: Int,
-    sizeFraction: Float,
+    temperatureFraction: Float,
+    rainFraction: Float,
+    mode: HourlySize,
     code: Int,
     isNow: Boolean,
     isDay: Boolean,
     palette: WeatherPalette,
 ) {
+    val butterfly = mode == HourlySize.BOTH
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -1382,15 +1402,18 @@ private fun StaircaseRow(
     ) {
         val stepColor = palette.steps[offset % palette.steps.size]
 
-        // The step is as long as the hour's value: temperature or chance of rain.
-        Box(
-            modifier = Modifier
-                .offset(x = (-16).dp)
-                .width(maxWidth * sizeFraction)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                .background(stepColor.copy(alpha = 0.55f)),
-        )
+        if (!butterfly) {
+            val sizeFraction = if (mode == HourlySize.RAIN) rainFraction else temperatureFraction
+            // The step is as long as the hour's value: temperature or chance of rain.
+            Box(
+                modifier = Modifier
+                    .offset(x = (-16).dp)
+                    .width(maxWidth * sizeFraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
+                    .background(stepColor.copy(alpha = 0.55f)),
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -1415,9 +1438,22 @@ private fun StaircaseRow(
                 accentColor = palette.accent,
                 precipitationColor = palette.accent,
             )
-            // No bar beside the number: the step behind the row is the value,
-            // and the chance of rain is read from the figure itself.
-            Spacer(Modifier.weight(1f))
+            if (butterfly) {
+                // The butterfly: temperature grows to the right of the axis,
+                // the chance of rain to the left, so both read in one row.
+                Butterfly(
+                    temperatureFraction = temperatureFraction,
+                    rainFraction = rainFraction,
+                    stepColor = stepColor,
+                    palette = palette,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "${probability}%",
                 fontSize = 11.sp,
@@ -1425,14 +1461,64 @@ private fun StaircaseRow(
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(34.dp),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "${Units.label(temperature)}°",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (temperature < 0) palette.accent else palette.text,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(50.dp),
             )
         }
+    }
+}
+
+// Two values on one row: the temperature to the right of the middle axis, the
+// chance of rain to the left. The numbers on the row are the same two values.
+@Composable
+private fun Butterfly(
+    temperatureFraction: Float,
+    rainFraction: Float,
+    stepColor: Color,
+    palette: WeatherPalette,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val half = maxWidth / 2
+        val rainWidth = half * rainFraction.coerceIn(0f, 1f)
+        val temperatureWidth = half * temperatureFraction.coerceIn(0f, 1f)
+        if (rainWidth > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = half - rainWidth)
+                    .width(rainWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp))
+                    .background(palette.accent.copy(alpha = 0.5f)),
+            )
+        }
+        if (temperatureWidth > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = half)
+                    .width(temperatureWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
+                    .background(stepColor.copy(alpha = 0.55f)),
+            )
+        }
+        // The axis both bars grow from.
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = half)
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(palette.hairline),
+        )
     }
 }
 

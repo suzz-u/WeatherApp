@@ -5,15 +5,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-// What the length of each hour's step in 時間ごと shows: the temperature
-// (the default) or the chance of rain.
+// What the 時間ごと chart shows: the temperature, the chance of rain, or both
+// at once as a butterfly around the middle axis.
 enum class HourlySize {
     TEMPERATURE,
     RAIN,
+    BOTH,
 }
 
 object HourlyMetric {
-    private var state by mutableStateOf(HourlySize.TEMPERATURE)
+    private var state by mutableStateOf(HourlySize.BOTH)
     private var preferences: SharedPreferences? = null
 
     val size: HourlySize
@@ -22,8 +23,8 @@ object HourlyMetric {
     fun attach(values: SharedPreferences) {
         preferences = values
         state = runCatching {
-            HourlySize.valueOf(values.getString("hourly_size", null) ?: HourlySize.TEMPERATURE.name)
-        }.getOrDefault(HourlySize.TEMPERATURE)
+            HourlySize.valueOf(values.getString("hourly_size", null) ?: HourlySize.BOTH.name)
+        }.getOrDefault(HourlySize.BOTH)
     }
 
     fun select(value: HourlySize) {
