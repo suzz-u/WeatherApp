@@ -53,6 +53,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -1204,55 +1206,96 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
         it.startsWith(weather.current.time.take(13))
     }.coerceAtLeast(0)
     val metric = HourlyMetric.size
+    // Where the zero sits on the scale: zero degrees by temperature, the
+    // halfway mark by chance of rain. A dashed line there tells warm hours
+    // from cold ones at a glance.
+    val markerFraction = when (metric) {
+        HourlySize.TEMPERATURE -> (
+            (0.0 - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
+            ).toFloat()
+        HourlySize.RAIN -> 0.5f
+    }
+    val markerLabel = when (metric) {
+        HourlySize.TEMPERATURE -> "0°"
+        HourlySize.RAIN -> "50%"
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(24.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PagePadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PagePadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "時間ごと",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.weight(1f))
+                HourlySizeToggle(palette)
+            }
             Text(
-                text = "時間ごと",
-                fontSize = 10.sp,
+                text = markerLabel,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
+                letterSpacing = 0.6.sp,
                 color = palette.muted,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = maxWidth * markerFraction + 4.dp, y = (-10).dp),
             )
-            Spacer(Modifier.weight(1f))
-            HourlySizeToggle(palette)
         }
         Spacer(Modifier.height(10.dp))
         Hairline(palette, strong = true)
 
-        // 24 hours, as the heading says, not the 8 the list used to draw.
-        repeat(24) { offset ->
-            val index = start + offset
-            val time = hourly.time.getOrNull(index)
-            if (time != null) {
-                val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
-                val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
-                val sizeFraction = when (metric) {
-                    // The scale runs below zero too: -20° is the shortest and
-                    // 40° the longest, so a cold hour stays a short step.
-                    HourlySize.TEMPERATURE -> (
-                        (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
-                        ).toFloat()
-                    HourlySize.RAIN -> probability / 100f
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 24 hours, as the heading says, not the 8 the list used to draw.
+                repeat(24) { offset ->
+                    val index = start + offset
+                    val time = hourly.time.getOrNull(index)
+                    if (time != null) {
+                        val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
+                        val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
+                        val sizeFraction = when (metric) {
+                            // The scale runs below zero too: -20° is the shortest and
+                            // 40° the longest, so a cold hour stays a short step.
+                            HourlySize.TEMPERATURE -> (
+                                (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
+                                ).toFloat()
+                            HourlySize.RAIN -> probability / 100f
+                        }
+                        StaircaseRow(
+                            offset = offset,
+                            time = time,
+                            temperature = temperature,
+                            probability = probability,
+                            sizeFraction = sizeFraction.coerceIn(0f, 1f),
+                            code = hourly.weatherCodes.getOrNull(index) ?: 0,
+                            isNow = offset == 0,
+                            isDay = if (offset == 0) weather.current.isDay == 1 else isDayHour(time),
+                            palette = palette,
+                        )
+                        SoftHairline(palette)
+                    }
                 }
-                StaircaseRow(
-                    offset = offset,
-                    time = time,
-                    temperature = temperature,
-                    probability = probability,
-                    sizeFraction = sizeFraction.coerceIn(0f, 1f),
-                    code = hourly.weatherCodes.getOrNull(index) ?: 0,
-                    isNow = offset == 0,
-                    isDay = if (offset == 0) weather.current.isDay == 1 else isDayHour(time),
-                    palette = palette,
+            }
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val x = size.width * markerFraction
+                drawLine(
+                    color = palette.muted.copy(alpha = 0.45f),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(
+                        intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
+                    ),
                 )
-                SoftHairline(palette)
             }
         }
     }
@@ -1345,6 +1388,7 @@ private fun StaircaseRow(
                 .offset(x = (-16).dp)
                 .width(maxWidth * sizeFraction)
                 .fillMaxHeight()
+                .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
                 .background(stepColor.copy(alpha = 0.55f)),
         )
 
