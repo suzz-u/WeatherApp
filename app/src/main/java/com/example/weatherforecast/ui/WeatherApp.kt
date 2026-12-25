@@ -1206,13 +1206,22 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
         it.startsWith(weather.current.time.take(13))
     }.coerceAtLeast(0)
     val metric = HourlyMetric.size
-    // Where the zero sits on the scale: zero degrees by temperature, the
-    // halfway mark by chance of rain. A dashed line there tells warm hours
-    // from cold ones at a glance.
+
+    // The hours on show and how cold and warm they are: the steps are spread
+    // over the day's own range, so even a mild day draws a readable stair.
+    val temperatures = (start until start + 24).mapNotNull { hourly.temperatures.getOrNull(it) }
+    val coldest = temperatures.minOrNull() ?: 0.0
+    val warmest = temperatures.maxOrNull() ?: 1.0
+    val span = (warmest - coldest).coerceAtLeast(1.0)
+    // Where the zero sits on the scale: zero degrees by temperature (when it
+    // falls inside the day's range), the halfway mark by chance of rain.
     val markerFraction = when (metric) {
-        HourlySize.TEMPERATURE -> (
-            (0.0 - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
-            ).toFloat()
+        HourlySize.TEMPERATURE ->
+            if (coldest <= 0.0 && warmest >= 0.0) {
+                0.24f + 0.72f * ((0.0 - coldest) / span).toFloat()
+            } else {
+                null
+            }
         HourlySize.RAIN -> 0.5f
     }
     val markerLabel = when (metric) {
@@ -1239,16 +1248,18 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                 Spacer(Modifier.weight(1f))
                 HourlySizeToggle(palette)
             }
-            Text(
-                text = markerLabel,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = palette.muted,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = maxWidth * markerFraction + 4.dp, y = (-10).dp),
-            )
+            if (markerFraction != null) {
+                Text(
+                    text = markerLabel,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = palette.muted,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = maxWidth * markerFraction + 4.dp, y = (-10).dp),
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         Hairline(palette, strong = true)
@@ -1262,11 +1273,9 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                     if (time != null) {
                         val temperature = hourly.temperatures.getOrNull(index) ?: 0.0
                         val probability = hourly.precipitationProbability.getOrNull(index) ?: 0
-                        // The scale runs below zero too: -20° is the shortest and
-                        // 40° the longest, so a cold hour stays a short step.
                         val temperatureFraction = (
-                            (temperature - COLDEST_DEGREES) / (WARMEST_DEGREES - COLDEST_DEGREES)
-                            ).toFloat().coerceIn(0f, 1f)
+                            0.24f + 0.72f * ((temperature - coldest) / span).toFloat()
+                            ).coerceIn(0f, 1f)
                         val rainFraction = (probability / 100f).coerceIn(0f, 1f)
                         StaircaseRow(
                             offset = offset,
@@ -1285,26 +1294,24 @@ private fun Staircase(weather: WeatherResponse, palette: WeatherPalette) {
                     }
                 }
             }
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val x = size.width * markerFraction
-                drawLine(
-                    color = palette.muted.copy(alpha = 0.45f),
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(
-                        intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
-                    ),
-                )
+            val marker = markerFraction
+            if (marker != null) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val x = size.width * marker
+                    drawLine(
+                        color = palette.muted.copy(alpha = 0.45f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
+                        ),
+                    )
+                }
             }
         }
     }
 }
-
-// The two ends of the temperature step: the coldest still short, the warmest
-// the full width, with the zero crossing inside them.
-private const val COLDEST_DEGREES = -20.0
-private const val WARMEST_DEGREES = 40.0
 
 @Composable
 private fun HourlySizeToggle(palette: WeatherPalette, modifier: Modifier = Modifier) {
@@ -1383,16 +1390,22 @@ private fun StaircaseRow(
             .height(52.dp),
     ) {
         val sizeFraction = if (mode == HourlySize.RAIN) rainFraction else temperatureFraction
-        // The step is as long as the hour's value, and its colour deepens with
-        // it: a warm hour is a deep step, a wet hour a strong blue one.
-        val stepColor = if (mode == HourlySize.RAIN) {
-            palette.accent.copy(alpha = 0.30f + 0.45f * rainFraction)
+        // The bar deepens toward its end: a warm hour runs into a deeper step
+        // colour, a wet hour into a stronger blue.
+        val bandColor = if (mode == HourlySize.RAIN) {
+            palette.accent
         } else {
             val band = (temperatureFraction * palette.steps.size)
                 .toInt()
                 .coerceIn(0, palette.steps.size - 1)
-            palette.steps[band].copy(alpha = 0.62f)
+            palette.steps[band]
         }
+        val barBrush = Brush.horizontalGradient(
+            colors = listOf(
+                bandColor.copy(alpha = 0.30f),
+                bandColor.copy(alpha = 0.85f),
+            ),
+        )
         // A pill that grows from the left edge: as long as the hour's value,
         // with a fully rounded end so the chart reads soft instead of blocky.
         Box(
@@ -1402,7 +1415,7 @@ private fun StaircaseRow(
                 .width(maxWidth * sizeFraction)
                 .height(36.dp)
                 .clip(RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp))
-                .background(stepColor),
+                .background(barBrush),
         )
 
         Row(
