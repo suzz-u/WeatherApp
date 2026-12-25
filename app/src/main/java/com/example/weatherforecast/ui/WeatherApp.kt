@@ -1393,12 +1393,15 @@ private fun StaircaseRow(
                 .coerceIn(0, palette.steps.size - 1)
             palette.steps[band].copy(alpha = 0.62f)
         }
+        // A pill that grows from the left edge: as long as the hour's value,
+        // with a fully rounded end so the chart reads soft instead of blocky.
         Box(
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .offset(x = (-16).dp)
                 .width(maxWidth * sizeFraction)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
+                .height(36.dp)
+                .clip(RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp))
                 .background(stepColor),
         )
 
