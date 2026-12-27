@@ -5,18 +5,24 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.weatherforecast.WeatherWidgetProvider
+import com.example.weatherforecast.WeatherWideWidgetProvider
 import com.example.weatherforecast.WidgetSnapshot
 import com.example.weatherforecast.data.AirQualityCurrent
 import com.example.weatherforecast.data.CityResult
 import com.example.weatherforecast.data.DailyForecast
 import com.example.weatherforecast.data.DeviceLocation
+import com.example.weatherforecast.data.JmaReport
 import com.example.weatherforecast.data.RadarResponse
 import com.example.weatherforecast.data.WeatherApi
 import com.example.weatherforecast.data.WeatherApiProvider
 import com.example.weatherforecast.data.WeatherResponse
+import com.example.weatherforecast.data.jmaOffice
+import com.example.weatherforecast.data.jmaReport
 import com.example.weatherforecast.util.WeatherKind
+import com.example.weatherforecast.util.hourLabel
 import com.example.weatherforecast.util.weatherDescription
 import com.example.weatherforecast.util.weatherKind
+import com.example.weatherforecast.util.weekdayLabel
 import com.google.gson.Gson
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,12 +74,16 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private val _radar = MutableStateFlow<RadarResponse?>(null)
     val radar: StateFlow<RadarResponse?> = _radar.asStateFlow()
 
+    private val _jma = MutableStateFlow<JmaReport?>(null)
+    val jma: StateFlow<JmaReport?> = _jma.asStateFlow()
+
     private val _favorites = MutableStateFlow(loadFavorites())
     val favorites: StateFlow<List<CityResult>> = _favorites.asStateFlow()
 
     init {
         Units.attach(preferences)
         HourlyMetric.attach(preferences)
+        ThemeSetting.attach(preferences)
         loadWeather(restoreCity() ?: CITY_TOKYO)
     }
 
@@ -83,6 +93,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _airQuality.value = null
         _past.value = null
         _radar.value = null
+        _jma.value = null
         viewModelScope.launch {
             var result = runCatching { WeatherApiProvider.api.getForecast(city.latitude, city.longitude) }
             if (result.isFailure) {
@@ -131,6 +142,17 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
         }
+        val office = jmaOffice(city.admin1)
+        if (office != null) {
+            viewModelScope.launch {
+                runCatching { WeatherApiProvider.jmaApi.getWarnings(office) }
+                    .onSuccess { response ->
+                        if (_uiState.value.city?.id == city.id) {
+                            _jma.value = jmaReport(response, area = city.admin1 ?: "気象庁")
+                        }
+                    }
+            }
+        }
     }
 
     fun refreshWidget() {
@@ -149,12 +171,29 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     private fun saveWidget(city: CityResult, weather: WeatherResponse) {
         val current = weather.current
+        val hourly = weather.hourly
+        val hourStart = hourly.time.indexOfFirst { it.startsWith(current.time.take(13)) }
+            .coerceAtLeast(0)
+        val hours = (hourStart until hourStart + 4).mapNotNull { index ->
+            val time = hourly.time.getOrNull(index) ?: return@mapNotNull null
+            val temp = hourly.temperatures.getOrNull(index) ?: return@mapNotNull null
+            "${hourLabel(time)}  ${Units.label(temp)}°"
+        }
+        val daily = weather.daily
+        val days = (0 until 3).mapNotNull { index ->
+            val date = daily.time.getOrNull(index) ?: return@mapNotNull null
+            val max = daily.maxTemperatures.getOrNull(index) ?: return@mapNotNull null
+            val min = daily.minTemperatures.getOrNull(index) ?: return@mapNotNull null
+            "${weekdayLabel(date)}  ${Units.label(max)}° / ${Units.label(min)}°"
+        }
         val snapshot = WidgetSnapshot(
             city = city.name,
             temperature = Units.label(current.temperature),
             description = weatherDescription(current.weatherCode),
             kind = weatherKind(current.weatherCode).name,
             isDay = current.isDay == 1,
+            hours = hours,
+            days = days,
         )
         preferences.edit()
             .putString("widget", gson.toJson(snapshot))
@@ -164,6 +203,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             .putBoolean("theme_is_day", snapshot.isDay)
             .apply()
         WeatherWidgetProvider.updateAll(getApplication())
+        WeatherWideWidgetProvider.updateAll(getApplication())
     }
 
     fun loadCurrentLocation() {

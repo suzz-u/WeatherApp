@@ -15,6 +15,7 @@ interface WeatherApi {
         @Query("timezone") timezone: String = "auto",
         @Query("forecast_days") forecastDays: Int = 7,
         @Query("past_days") pastDays: Int = 0,
+        @Query("minutely_15") minutely15: String = DEFAULT_MINUTELY_15,
     ): WeatherResponse
 
     @GET("v1/search")
@@ -46,6 +47,7 @@ interface WeatherApi {
         private const val DEFAULT_DAILY =
             "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
                 "precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,sunrise,sunset"
+        private const val DEFAULT_MINUTELY_15 = "precipitation"
     }
 }
 
@@ -56,6 +58,12 @@ data class WeatherResponse(
     val current: CurrentWeather,
     val hourly: HourlyForecast,
     val daily: DailyForecast,
+    @SerializedName("minutely_15") val minutely15: MinutelyForecast? = null,
+)
+
+data class MinutelyForecast(
+    val time: List<String>? = null,
+    val precipitation: List<Double>? = null,
 )
 
 data class CurrentWeather(

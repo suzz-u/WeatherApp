@@ -28,6 +28,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -141,6 +143,7 @@ import com.example.weatherforecast.data.AirQualityCurrent
 import com.example.weatherforecast.data.CityResult
 import com.example.weatherforecast.data.DailyForecast
 import com.example.weatherforecast.data.DeviceLocation
+import com.example.weatherforecast.data.JmaReport
 import com.example.weatherforecast.data.RadarFrame
 import com.example.weatherforecast.data.RadarResponse
 import com.example.weatherforecast.data.WeatherResponse
@@ -181,10 +184,12 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
     val past by weatherViewModel.past.collectAsState()
     val radar by weatherViewModel.radar.collectAsState()
     val favorites by weatherViewModel.favorites.collectAsState()
+    val jma by weatherViewModel.jma.collectAsState()
     val focusManager = LocalFocusManager.current
 
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var radarOpen by rememberSaveable { mutableStateOf(false) }
 
     fun closeSearch() {
@@ -203,6 +208,7 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
     }
 
     BackHandler(enabled = searchOpen) { closeSearch() }
+    BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BackHandler(enabled = radarOpen) { radarOpen = false }
 
     // The widget keeps the unit too, so it reads the same as the app.
@@ -210,17 +216,24 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
         weatherViewModel.refreshWidget()
     }
 
+    val themeMode = ThemeSetting.mode
+    fun dayOf(natural: Boolean): Boolean = when (themeMode) {
+        ThemeMode.DAY -> true
+        ThemeMode.NIGHT -> false
+        ThemeMode.AUTO -> natural
+    }
+
     val current = uiState.weather?.current
     val lastTheme = remember { weatherViewModel.lastTheme() }
     val palette = when {
         current != null -> weatherPalette(
             kind = weatherKind(current.weatherCode),
-            isDay = current.isDay != 0,
+            isDay = dayOf(current.isDay != 0),
         )
         // After an update the weather has not arrived yet: open in the theme
         // the app was last in, or the phone's own dark screen if there is none.
-        lastTheme != null -> weatherPalette(kind = lastTheme.first, isDay = lastTheme.second)
-        else -> weatherPalette(kind = weatherKind(0), isDay = !isSystemInDarkTheme())
+        lastTheme != null -> weatherPalette(kind = lastTheme.first, isDay = dayOf(lastTheme.second))
+        else -> weatherPalette(kind = weatherKind(0), isDay = dayOf(!isSystemInDarkTheme()))
     }
     val background by animateColorAsState(
         targetValue = palette.background,
@@ -269,28 +282,52 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
                 city = uiState.city,
                 palette = palette,
                 searchOpen = searchOpen,
+                settingsOpen = settingsOpen,
                 refreshing = uiState.isLoading,
-                onSearchClick = { if (searchOpen) closeSearch() else searchOpen = true },
+                onSearchClick = {
+                    if (searchOpen) {
+                        closeSearch()
+                    } else {
+                        settingsOpen = false
+                        searchOpen = true
+                    }
+                },
+                onSettingsClick = {
+                    if (settingsOpen) {
+                        settingsOpen = false
+                    } else {
+                        closeSearch()
+                        settingsOpen = true
+                    }
+                },
                 onShare = shareForecast,
                 onRefresh = weatherViewModel::retry,
             )
 
             PullToRefreshBox(
-                isRefreshing = !searchOpen && uiState.isLoading,
-                onRefresh = { if (!searchOpen) weatherViewModel.retry() },
+                isRefreshing = !searchOpen && !settingsOpen && uiState.isLoading,
+                onRefresh = { if (!searchOpen && !settingsOpen) weatherViewModel.retry() },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
                 Crossfade(
-                    targetState = searchOpen,
+                    targetState = when {
+                        settingsOpen -> 2
+                        searchOpen -> 1
+                        else -> 0
+                    },
                     animationSpec = tween(durationMillis = SCREEN_FADE_MS, easing = EaseOut),
                     modifier = Modifier
                         .fillMaxSize()
                         .fillMaxWidth(),
-                ) { open ->
-                    if (open) {
-                        SearchScreen(
+                ) { panel ->
+                    when (panel) {
+                        2 -> SettingsScreen(
+                            palette = palette,
+                            onClose = { settingsOpen = false },
+                        )
+                        1 -> SearchScreen(
                             query = query,
                             onQueryChange = { query = it },
                             isSearching = isSearching,
@@ -307,15 +344,12 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
                                 weatherViewModel.loadCurrentLocation()
                                 closeSearch()
                             },
-                            onEnableNotification = {
-                                WeatherNotifications.schedule(context)
-                            },
                         )
-                    } else {
-                        WeatherBody(
+                        else -> WeatherBody(
                             uiState = uiState,
                             airQuality = airQuality,
                             past = past,
+                            jma = jma,
                             palette = palette,
                             onRetry = weatherViewModel::retry,
                             onOpenRadar = { radarOpen = true },
@@ -363,8 +397,10 @@ private fun PageHeader(
     city: CityResult?,
     palette: WeatherPalette,
     searchOpen: Boolean,
+    settingsOpen: Boolean,
     refreshing: Boolean,
     onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onShare: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -418,6 +454,13 @@ private fun PageHeader(
                     palette = palette,
                     onClick = onRefresh,
                     spin = refreshing,
+                )
+                Spacer(Modifier.width(8.dp))
+                PageIcon(
+                    imageVector = if (settingsOpen) Icons.Default.Close else Icons.Default.Settings,
+                    contentDescription = if (settingsOpen) "設定を閉じる" else "設定",
+                    palette = palette,
+                    onClick = onSettingsClick,
                 )
             }
         }
@@ -479,6 +522,7 @@ private fun WeatherBody(
     uiState: WeatherUiState,
     airQuality: AirQualityCurrent?,
     past: DailyForecast?,
+    jma: JmaReport?,
     palette: WeatherPalette,
     onRetry: () -> Unit,
     onOpenRadar: () -> Unit,
@@ -497,6 +541,7 @@ private fun WeatherBody(
                     weather = weather,
                     airQuality = airQuality,
                     past = past,
+                    jma = jma,
                     palette = palette,
                     onOpenRadar = onOpenRadar,
                 )
@@ -510,6 +555,7 @@ private fun WeatherContent(
     weather: WeatherResponse,
     airQuality: AirQualityCurrent?,
     past: DailyForecast?,
+    jma: JmaReport?,
     palette: WeatherPalette,
     onOpenRadar: () -> Unit,
 ) {
@@ -528,7 +574,13 @@ private fun WeatherContent(
             AlertBanner(weather = weather, palette = palette)
         }
         item {
+            JmaBanner(jma = jma, palette = palette)
+        }
+        item {
             TodayHero(weather = weather, past = past, palette = palette)
+        }
+        item {
+            RainNextHour(weather = weather, palette = palette)
         }
         item {
             MetricList(weather = weather, palette = palette)
@@ -610,6 +662,152 @@ private fun AlertBanner(weather: WeatherResponse, palette: WeatherPalette) {
 }
 
 private data class WeatherAlert(val title: String, val detail: String)
+
+// The official warnings from the Japan Meteorological Agency, for the city's
+// prefecture, with the time they were published.
+@Composable
+private fun JmaBanner(jma: JmaReport?, palette: WeatherPalette) {
+    if (jma == null) return
+    val reported = jma.reportedAt?.take(16)?.let { localizedTime(it) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.accent.copy(alpha = 0.16f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .padding(top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (reported != null) "気象庁の警報・注意報 ・ $reported 発表" else "気象庁の警報・注意報",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.accent,
+            )
+        }
+        Text(
+            text = jma.names.joinToString("・"),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.text,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .padding(top = 4.dp),
+        )
+        Text(
+            text = "${jma.area}に発表されています（気象庁）",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = palette.muted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .padding(top = 2.dp, bottom = 12.dp),
+        )
+    }
+}
+
+// The next hour in four quarter-hour steps, from Open-Meteo's 15-minute
+// precipitation, with a word on when the rain starts or stops.
+@Composable
+private fun RainNextHour(weather: WeatherResponse, palette: WeatherPalette) {
+    val minutely = weather.minutely15 ?: return
+    val times = minutely.time ?: return
+    val values = minutely.precipitation ?: return
+    val now = weather.current.time.take(16)
+    val start = times.indexOfFirst { it >= now }
+    if (start < 0 || start >= times.size) return
+    val slots = (start until minOf(start + 4, minOf(times.size, values.size)))
+        .map { values[it].coerceAtLeast(0.0) }
+    if (slots.isEmpty()) return
+
+    val scale = slots.max().coerceAtLeast(0.2)
+    val total = slots.sum()
+    val totalText = if (total < 1.0) {
+        ((total * 10).roundToInt() / 10.0).toString()
+    } else {
+        total.roundToInt().toString()
+    }
+    val firstWet = slots.indexOfFirst { it >= 0.05 }
+    val summary = when {
+        firstWet < 0 -> "この先1時間は降りません"
+        firstWet == 0 -> "いま降っています（1時間で約${totalText}mm）"
+        else -> "あと${firstWet * 15}分ほどで降り出しそうです"
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "これから1時間の雨",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = palette.muted,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = summary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.muted,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .height(50.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            slots.forEachIndexed { index, value ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    val wet = value >= 0.05
+                    val barHeight = (28.dp * (value / scale).toFloat())
+                        .coerceAtLeast(if (wet) 4.dp else 0.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(20.dp)
+                            .height(barHeight)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (wet) palette.accent else Color.Transparent),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (index == 0) "いま" else "${index * 15}分",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.muted,
+                    )
+                }
+            }
+        }
+    }
+}
 
 private fun weatherAlert(weather: WeatherResponse): WeatherAlert? {
     val hourly = weather.hourly
@@ -1344,6 +1542,7 @@ private fun HourlySizeOption(
     label: String,
     selected: Boolean,
     palette: WeatherPalette,
+    onClickLabel: String = "時間ごとの大きさを${label}にする",
     onClick: () -> Unit,
 ) {
     Column(
@@ -1352,7 +1551,7 @@ private fun HourlySizeOption(
         modifier = Modifier
             .width(IntrinsicSize.Max)
             .sizeIn(minHeight = 36.dp)
-            .clickable(role = Role.Tab, onClickLabel = "時間ごとの大きさを${label}にする") { onClick() },
+            .clickable(role = Role.Tab, onClickLabel = onClickLabel) { onClick() },
     ) {
         Text(
             text = label,
@@ -3334,6 +3533,186 @@ private fun ErrorState(palette: WeatherPalette, onRetry: () -> Unit) {
 }
 
 @Composable
+private fun SettingsRow(
+    title: String,
+    palette: WeatherPalette,
+    trailing: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .padding(top = 8.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                modifier = Modifier.weight(1f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
+        }
+        SoftHairline(palette)
+    }
+}
+
+// Everything that can be set, in one place: the unit, how the hours are drawn,
+// the day or night face, and the morning notification with its time.
+@Composable
+private fun SettingsScreen(
+    palette: WeatherPalette,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) WeatherNotifications.schedule(context)
+    }
+    var notifyMinutes by remember { mutableStateOf(WeatherNotifications.notifyTime(context)) }
+    val timeText = "${notifyMinutes / 60}:${(notifyMinutes % 60).toString().padStart(2, '0')}"
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PagePadding)
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "設定",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clickable(role = Role.Button, onClickLabel = "設定を閉じる", onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "設定を閉じる",
+                    tint = palette.text,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+        Hairline(palette, strong = true)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SettingsRow(title = "単位", palette = palette) {
+                HourlySizeOption(
+                    label = "°C",
+                    selected = !Units.fahrenheit,
+                    palette = palette,
+                    onClickLabel = "摂氏にする",
+                ) { if (Units.fahrenheit) Units.toggle() }
+                Spacer(Modifier.width(14.dp))
+                HourlySizeOption(
+                    label = "°F",
+                    selected = Units.fahrenheit,
+                    palette = palette,
+                    onClickLabel = "華氏にする",
+                ) { if (!Units.fahrenheit) Units.toggle() }
+            }
+            SettingsRow(title = "時間ごとの見方", palette = palette) {
+                HourlySizeToggle(palette)
+            }
+            SettingsRow(title = "テーマ", palette = palette) {
+                HourlySizeOption(
+                    label = "自動",
+                    selected = ThemeSetting.mode == ThemeMode.AUTO,
+                    palette = palette,
+                    onClickLabel = "テーマを自動にする",
+                ) { ThemeSetting.select(ThemeMode.AUTO) }
+                Spacer(Modifier.width(14.dp))
+                HourlySizeOption(
+                    label = "昼",
+                    selected = ThemeSetting.mode == ThemeMode.DAY,
+                    palette = palette,
+                    onClickLabel = "昼のテーマにする",
+                ) { ThemeSetting.select(ThemeMode.DAY) }
+                Spacer(Modifier.width(14.dp))
+                HourlySizeOption(
+                    label = "夜",
+                    selected = ThemeSetting.mode == ThemeMode.NIGHT,
+                    palette = palette,
+                    onClickLabel = "夜のテーマにする",
+                ) { ThemeSetting.select(ThemeMode.NIGHT) }
+            }
+            SettingsRow(title = "毎朝の天気通知", palette = palette) {
+                val notificationAction = {
+                    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        WeatherNotifications.schedule(context)
+                    } else {
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                Text(
+                    text = "オンにする",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { notificationAction() }
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                )
+            }
+            SettingsRow(title = "通知の時刻", palette = palette) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable(role = Role.Button, onClickLabel = "通知の時刻を30分早める") {
+                            notifyMinutes = (notifyMinutes - 30 + 24 * 60) % (24 * 60)
+                            WeatherNotifications.setNotifyTime(context, notifyMinutes)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "−", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                }
+                Text(
+                    text = timeText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(52.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable(role = Role.Button, onClickLabel = "通知の時刻を30分遅らせる") {
+                            notifyMinutes = (notifyMinutes + 30) % (24 * 60)
+                            WeatherNotifications.setNotifyTime(context, notifyMinutes)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "＋", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
 private fun SearchScreen(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -3345,7 +3724,6 @@ private fun SearchScreen(
     onSelect: (CityResult) -> Unit,
     onToggleFavorite: (CityResult) -> Unit,
     onUseLocation: () -> Unit,
-    onEnableNotification: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
     val fieldFocusManager = LocalFocusManager.current
@@ -3355,11 +3733,6 @@ private fun SearchScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         if (result.values.any { it }) onUseLocation()
-    }
-    val notificationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) onEnableNotification()
     }
 
     LaunchedEffect(Unit) {
@@ -3499,74 +3872,6 @@ private fun SearchScreen(
                             letterSpacing = 1.2.sp,
                             color = palette.muted,
                         )
-                    }
-                    SoftHairline(palette)
-                }
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS,
-                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    onEnableNotification()
-                                } else {
-                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
-                            .padding(horizontal = PagePadding, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "毎朝の天気通知",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.text,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "7時ごろ",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
-                            color = palette.muted,
-                        )
-                    }
-                    SoftHairline(palette)
-                }
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PagePadding, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "時間ごとの大きさ",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.text,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        HourlySizeToggle(palette)
                     }
                     SoftHairline(palette)
                 }

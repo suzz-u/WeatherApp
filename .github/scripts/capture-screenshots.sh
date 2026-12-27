@@ -200,6 +200,15 @@ adb shell input keyevent 4
 sleep 3
 screencap favorites
 
+# The settings, all in one place.
+tap_node "検索を閉じる"
+sleep 3
+tap_node "設定"
+sleep 3
+screencap settings
+tap_node "設定を閉じる"
+sleep 3
+
 # Day detail sheet.
 tap_node "検索を閉じる"
 sleep 3

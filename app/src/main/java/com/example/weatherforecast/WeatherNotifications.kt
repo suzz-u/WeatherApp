@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit
 object WeatherNotifications {
     private const val CHANNEL_ID = "daily_forecast"
     private const val WORK_NAME = "daily_weather"
+    private const val PREF_TIME = "notify_minutes"
+    const val DEFAULT_TIME = 7 * 60
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -39,13 +41,25 @@ object WeatherNotifications {
     fun schedule(context: Context) {
         ensureChannel(context)
         val request = PeriodicWorkRequestBuilder<WeatherUpdateWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(minutesUntilMorning(), TimeUnit.MINUTES)
+            .setInitialDelay(minutesUntil(context), TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
+    }
+
+    // Minutes after midnight at which the morning notification is sent.
+    fun notifyTime(context: Context): Int =
+        context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+            .getInt(PREF_TIME, DEFAULT_TIME)
+
+    fun setNotifyTime(context: Context, minutes: Int) {
+        val wrapped = ((minutes % (24 * 60)) + 24 * 60) % (24 * 60)
+        context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+            .edit().putInt(PREF_TIME, wrapped).apply()
+        schedule(context)
     }
 
     fun notify(context: Context, title: String, body: String) {
@@ -75,10 +89,11 @@ object WeatherNotifications {
         manager?.notify(1, notification)
     }
 
-    private fun minutesUntilMorning(): Long {
+    private fun minutesUntil(context: Context): Long {
         val now = LocalTime.now()
-        val morning = LocalTime.of(7, 0)
-        val minutes = Duration.between(now, morning).toMinutes()
-        return if (minutes < 0) minutes + 24 * 60 else minutes
+        val minutes = notifyTime(context)
+        val morning = LocalTime.of(minutes / 60, minutes % 60)
+        val until = Duration.between(now, morning).toMinutes()
+        return if (until < 0) until + 24 * 60 else until
     }
 }
