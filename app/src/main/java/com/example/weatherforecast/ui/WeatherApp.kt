@@ -185,6 +185,7 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
     val past by weatherViewModel.past.collectAsState()
     val radar by weatherViewModel.radar.collectAsState()
     val favorites by weatherViewModel.favorites.collectAsState()
+    val recent by weatherViewModel.recent.collectAsState()
     val jma by weatherViewModel.jma.collectAsState()
     val focusManager = LocalFocusManager.current
 
@@ -335,6 +336,7 @@ fun WeatherApp(weatherViewModel: WeatherViewModel) {
                             results = searchResults,
                             popularCities = WeatherViewModel.popularCities,
                             favorites = favorites,
+                            recent = recent,
                             palette = palette,
                             onSelect = { city ->
                                 weatherViewModel.loadWeather(city)
@@ -3750,6 +3752,7 @@ private fun SearchScreen(
     results: List<CityResult>,
     popularCities: List<CityResult>,
     favorites: List<CityResult>,
+    recent: List<CityResult>,
     palette: WeatherPalette,
     onSelect: (CityResult) -> Unit,
     onToggleFavorite: (CityResult) -> Unit,
@@ -3904,6 +3907,21 @@ private fun SearchScreen(
                         )
                     }
                     SoftHairline(palette)
+                }
+                if (recent.isNotEmpty()) {
+                    item {
+                        SearchSectionHeader(text = "最近見た都市", palette = palette)
+                    }
+                    items(items = recent) { city ->
+                        SearchRow(
+                            city = city,
+                            palette = palette,
+                            isFavorite = favorites.any { it.id == city.id },
+                            onSelect = onSelect,
+                            onToggleFavorite = onToggleFavorite,
+                        )
+                        SoftHairline(palette)
+                    }
                 }
             }
 

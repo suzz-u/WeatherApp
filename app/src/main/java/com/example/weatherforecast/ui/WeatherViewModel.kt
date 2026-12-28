@@ -80,6 +80,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private val _favorites = MutableStateFlow(loadFavorites())
     val favorites: StateFlow<List<CityResult>> = _favorites.asStateFlow()
 
+    private val _recent = MutableStateFlow(loadRecent())
+    val recent: StateFlow<List<CityResult>> = _recent.asStateFlow()
+
     init {
         Units.attach(preferences)
         HourlyMetric.attach(preferences)
@@ -89,6 +92,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadWeather(city: CityResult) {
         preferences.edit().putString("last_city", gson.toJson(city)).apply()
+        recordRecent(city)
         _uiState.value = WeatherUiState(city = city, isLoading = true)
         _airQuality.value = null
         _past.value = null
@@ -243,6 +247,21 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     private fun loadFavorites(): List<CityResult> {
         val json = preferences.getString("favorites", null) ?: return emptyList()
+        return runCatching { gson.fromJson(json, Array<CityResult>::class.java)?.toList() }
+            .getOrNull()
+            .orEmpty()
+    }
+
+    // The cities looked at lately, the newest first, a few at most.
+    private fun recordRecent(city: CityResult) {
+        if (city.id <= 0) return
+        val updated = (listOf(city) + _recent.value.filterNot { it.id == city.id }).take(5)
+        _recent.value = updated
+        preferences.edit().putString("recent", gson.toJson(updated)).apply()
+    }
+
+    private fun loadRecent(): List<CityResult> {
+        val json = preferences.getString("recent", null) ?: return emptyList()
         return runCatching { gson.fromJson(json, Array<CityResult>::class.java)?.toList() }
             .getOrNull()
             .orEmpty()
