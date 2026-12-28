@@ -138,6 +138,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.example.weatherforecast.AppUpdater
 import com.example.weatherforecast.UpdateCheck
+import com.example.weatherforecast.BuildConfig
 import com.example.weatherforecast.WeatherNotifications
 import com.example.weatherforecast.data.AirQualityCurrent
 import com.example.weatherforecast.data.CityResult
@@ -3567,10 +3568,14 @@ private fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    var notifyOn by remember { mutableStateOf(WeatherNotifications.isEnabled(context)) }
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) WeatherNotifications.schedule(context)
+        if (granted) {
+            WeatherNotifications.enable(context)
+            notifyOn = true
+        }
     }
     var notifyMinutes by remember { mutableStateOf(WeatherNotifications.notifyTime(context)) }
     val timeText = "${notifyMinutes / 60}:${(notifyMinutes % 60).toString().padStart(2, '0')}"
@@ -3653,27 +3658,35 @@ private fun SettingsScreen(
                 ) { ThemeSetting.select(ThemeMode.NIGHT) }
             }
             SettingsRow(title = "毎朝の天気通知", palette = palette) {
-                val notificationAction = {
+                val turnOn = {
                     val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                         ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (granted) {
-                        WeatherNotifications.schedule(context)
+                        WeatherNotifications.enable(context)
+                        notifyOn = true
                     } else {
                         notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-                Text(
-                    text = "オンにする",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.accent,
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { notificationAction() }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                )
+                HourlySizeOption(
+                    label = "オン",
+                    selected = notifyOn,
+                    palette = palette,
+                    onClickLabel = "毎朝の天気通知をオンにする",
+                ) { turnOn() }
+                Spacer(Modifier.width(14.dp))
+                HourlySizeOption(
+                    label = "オフ",
+                    selected = !notifyOn,
+                    palette = palette,
+                    onClickLabel = "毎朝の天気通知をオフにする",
+                ) {
+                    WeatherNotifications.disable(context)
+                    notifyOn = false
+                }
             }
             SettingsRow(title = "通知の時刻", palette = palette) {
                 Box(
@@ -3707,6 +3720,23 @@ private fun SettingsScreen(
                     Text(text = "＋", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                 }
             }
+            SettingsRow(title = "このアプリ", palette = palette) {
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.muted,
+                )
+            }
+            Text(
+                text = "天気・大気質: Open-Meteo ／ 雨雲: RainViewer ／ 地図: OpenStreetMap ／ 警報・注意報: 気象庁",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.muted,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PagePadding, vertical = 12.dp),
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

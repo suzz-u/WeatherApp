@@ -21,7 +21,24 @@ object WeatherNotifications {
     private const val CHANNEL_ID = "daily_forecast"
     private const val WORK_NAME = "daily_weather"
     private const val PREF_TIME = "notify_minutes"
+    private const val PREF_ON = "notify_enabled"
     const val DEFAULT_TIME = 7 * 60
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+            .getBoolean(PREF_ON, false)
+
+    fun enable(context: Context) {
+        context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+            .edit().putBoolean(PREF_ON, true).apply()
+        schedule(context)
+    }
+
+    fun disable(context: Context) {
+        context.getSharedPreferences("weather", Context.MODE_PRIVATE)
+            .edit().putBoolean(PREF_ON, false).apply()
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -59,7 +76,7 @@ object WeatherNotifications {
         val wrapped = ((minutes % (24 * 60)) + 24 * 60) % (24 * 60)
         context.getSharedPreferences("weather", Context.MODE_PRIVATE)
             .edit().putInt(PREF_TIME, wrapped).apply()
-        schedule(context)
+        if (isEnabled(context)) schedule(context)
     }
 
     fun notify(context: Context, title: String, body: String) {

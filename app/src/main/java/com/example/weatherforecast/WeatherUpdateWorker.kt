@@ -6,6 +6,8 @@ import androidx.work.WorkerParameters
 import com.example.weatherforecast.data.CityResult
 import com.example.weatherforecast.data.WeatherApiProvider
 import com.example.weatherforecast.data.WeatherResponse
+import com.example.weatherforecast.data.jmaOffice
+import com.example.weatherforecast.data.jmaReport
 import com.example.weatherforecast.util.weatherDescription
 import com.google.gson.Gson
 import kotlin.math.roundToInt
@@ -25,10 +27,17 @@ class WeatherUpdateWorker(
             WeatherApiProvider.api.getForecast(city.latitude, city.longitude)
         }.getOrNull() ?: return Result.retry()
 
+        // The official warnings, when the city is in Japan, in front of the words.
+        val warnings = runCatching {
+            val office = jmaOffice(city.admin1) ?: return@runCatching null
+            val response = WeatherApiProvider.jmaApi.getWarnings(office)
+            jmaReport(response, area = city.admin1 ?: "気象庁")?.names?.joinToString("・")
+        }.getOrNull()
+        val narration = weatherNarration(weather, preferences.getBoolean("fahrenheit", false))
         WeatherNotifications.notify(
             context = applicationContext,
             title = city.name,
-            body = weatherNarration(weather, preferences.getBoolean("fahrenheit", false)),
+            body = if (warnings != null) "【$warnings】$narration" else narration,
         )
         return Result.success()
     }
