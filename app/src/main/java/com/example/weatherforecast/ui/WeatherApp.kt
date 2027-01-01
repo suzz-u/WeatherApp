@@ -144,6 +144,7 @@ import com.example.weatherforecast.data.AirQualityCurrent
 import com.example.weatherforecast.data.CityResult
 import com.example.weatherforecast.data.DailyForecast
 import com.example.weatherforecast.data.DeviceLocation
+import com.example.weatherforecast.data.HourlyForecast
 import com.example.weatherforecast.data.JmaReport
 import com.example.weatherforecast.data.RadarFrame
 import com.example.weatherforecast.data.RadarResponse
@@ -2994,6 +2995,7 @@ private fun WeekSection(weather: WeatherResponse, palette: WeatherPalette) {
                 date = daily.time[selectedIndex],
                 index = selectedIndex,
                 daily = daily,
+                hourly = weather.hourly,
                 palette = palette,
             )
         }
@@ -3005,6 +3007,7 @@ private fun DayDetail(
     date: String,
     index: Int,
     daily: DailyForecast,
+    hourly: HourlyForecast,
     palette: WeatherPalette,
 ) {
     Column(
@@ -3074,6 +3077,55 @@ private fun DayDetail(
             value = daily.sunset.getOrNull(index)?.let(::localizedTime) ?: "--",
             palette = palette,
         )
+        val dayStart = hourly.time.indexOfFirst { it.startsWith(date) }
+        if (dayStart >= 0) {
+            Spacer(Modifier.height(6.dp))
+            Hairline(palette, strong = true)
+            Text(
+                text = "3時間ごと",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = palette.muted,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+            for (step in 0 until 8) {
+                val hourIndex = dayStart + step * 3
+                val time = hourly.time.getOrNull(hourIndex) ?: break
+                val temperature = hourly.temperatures.getOrNull(hourIndex) ?: break
+                val rain = hourly.precipitationProbability.getOrNull(hourIndex) ?: 0
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = hourLabel(time),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.muted,
+                        modifier = Modifier.width(44.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${rain}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.muted,
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "${Units.label(temperature)}°",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (temperature < 0) palette.accent else palette.text,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
