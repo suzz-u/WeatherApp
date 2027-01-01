@@ -3089,40 +3089,48 @@ private fun DayDetail(
                 color = palette.muted,
                 modifier = Modifier.padding(top = 14.dp),
             )
-            for (step in 0 until 8) {
-                val hourIndex = dayStart + step * 3
-                val time = hourly.time.getOrNull(hourIndex) ?: break
-                val temperature = hourly.temperatures.getOrNull(hourIndex) ?: break
-                val rain = hourly.precipitationProbability.getOrNull(hourIndex) ?: 0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = hourLabel(time),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.muted,
-                        modifier = Modifier.width(44.dp),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "${rain}%",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.muted,
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "${Units.label(temperature)}°",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (temperature < 0) palette.accent else palette.text,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(48.dp),
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+            ) {
+                for (step in 0 until 8) {
+                    val hourIndex = dayStart + step * 3
+                    val time = hourly.time.getOrNull(hourIndex)
+                    val temperature = hourly.temperatures.getOrNull(hourIndex)
+                    if (time != null && temperature != null) {
+                        val rain = hourly.precipitationProbability.getOrNull(hourIndex) ?: 0
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = hourLabel(time),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.muted,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${Units.label(temperature)}°",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (temperature < 0) palette.accent else palette.text,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${rain}%",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.muted,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
