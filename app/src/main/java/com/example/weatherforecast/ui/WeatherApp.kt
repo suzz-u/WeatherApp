@@ -77,6 +77,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -2987,6 +2988,8 @@ private fun WeekSection(weather: WeatherResponse, palette: WeatherPalette) {
     if (selectedIndex >= 0 && selectedIndex < daily.time.size) {
         ModalBottomSheet(
             onDismissRequest = { selectedIndex = -1 },
+            // Opened all the way up, so the 3-hourly row shows without a drag.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = palette.background,
             contentColor = palette.text,
             scrimColor = Color.Black.copy(alpha = 0.4f),
@@ -3013,6 +3016,7 @@ private fun DayDetail(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = PagePadding)
             .padding(bottom = 28.dp),
     ) {
